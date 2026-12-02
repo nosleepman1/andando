@@ -1,0 +1,70 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/*",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+authors = ["Abdallah Diouf <abdallahdiouf.dev@gmail.com>"]
+repository = "https://github.com/nosleepman1/andando"
+homepage = "https://github.com/nosleepman1/andando"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "warn"
+
+[workspace.dependencies]
+# Async runtime & utilities
+tokio = { version = "1.43", features = ["full"] }
+async-trait = "0.1"
+futures = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# Serialization & Validation
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+thiserror = "2.0"
+anyhow = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.12", features = ["v4", "serde"] }
+
+# Security, Auth & Cryptography
+aes-gcm = "0.10"
+rand = "0.8"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+base64 = "0.22"
+jsonwebtoken = "9.3"
+
+# Database
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Networking, Web & Email
+axum = { version = "0.7", features = ["ws", "macros"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "builder", "smtp-transport", "hostname"] }
+
+# Cron parsing & CLI
+cron = "0.13"
+clap = { version = "4.5", features = ["derive", "env"] }
+
+# Internal workspace crates
+andando-core = { path = "crates/andando-core" }
+andando-db = { path = "crates/andando-db" }
+andando-llm = { path = "crates/andando-llm" }
+andando-skills = { path = "crates/andando-skills" }
+andando-scheduler = { path = "crates/andando-scheduler" }
+andando-notifier = { path = "crates/andando-notifier" }
+andando-api = { path = "crates/andando-api" }

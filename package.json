@@ -1,0 +1,23 @@
+{
+  "name": "andando-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Andando — Lightweight Rust Personal AI Agent OS (Hybrid Desktop Tauri v2, Mobile PWA & 24/7 VPS Daemon)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nosleepman1/andando.git"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "ui:test": "pnpm --filter @andando/ui test",
+    "ui:typecheck": "pnpm --filter @andando/ui typecheck",
+    "web:dev": "pnpm --filter @andando/web dev",
+    "web:build": "pnpm --filter @andando/web build",
+    "desktop:dev": "pnpm --filter @andando/desktop dev",
+    "desktop:build": "pnpm --filter @andando/desktop build"
+  }
+}

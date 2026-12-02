@@ -1,0 +1,38 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# Node / pnpm / Frontend
+node_modules/
+dist/
+dist-ssr/
+.pnpm-store/
+*.local
+*.tsbuildinfo
+
+# Tauri
+apps/andando-desktop/src-tauri/gen/
+apps/andando-desktop/src-tauri/target/
+
+# Environment & Local Secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+.andando/
+andando-data/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
