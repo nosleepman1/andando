@@ -1,0 +1,131 @@
+# Andando
+
+<div align="center">
+
+**Lightweight Rust Personal AI Agent OS — Walk Together with Autonomous, Safe, Multi-Model Agents**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
+[![Tauri v2](https://img.shields.io/badge/Desktop-Tauri%20v2-24C8DB.svg)](https://v2.tauri.app/)
+[![Architecture](https://img.shields.io/badge/Architecture-Clean%20%26%20Modular-success.svg)](./docs/ARCHITECTURE_AND_ROADMAP.md)
+
+*Hybrid Desktop App (Tauri v2) • Mobile PWA • 24/7 VPS Daemon (~20 MB RAM) • DeepSeek + Gemini + Ollama Router • ECC Dynamic Skills*
+
+</div>
+
+---
+
+## Overview
+
+**Andando** (*"walking together"*) is a lightweight, self-hosted personal AI operating system inspired by *OpenClaw* and *Goose*, engineered from the ground up in **Rust** following **Clean Architecture** principles.
+
+Instead of running bloated runtimes that consume gigabytes of RAM, Andando compiles its core engine into a single fast Rust binary (`Axum` REST + WebSocket API, Cron scheduler, encrypted SQLite vault, and multi-LLM orchestrator) paired with a shared **`@andando/ui`** component library powering both a **native Tauri v2 Desktop app** and an **installable Mobile PWA**.
+
+### Key Capabilities
+
+- **Hybrid Local + 24/7 VPS Topology**: Run locally inside the Tauri Desktop app on your workstation (with zero-cost local **Ollama** access), and deploy the exact same daemon binary to your VPS for 24/7 cron execution and instant smartphone control.
+- **Smart Multi-LLM Router & DeepSeek Guardrails**:
+  - **DeepSeek (`deepseek-reasoner` R1 & `deepseek-chat` V3)**: Primary architect, coder, and writer, wrapped with deterministic JSON schema extraction, `serde` validation, and automatic self-correction retries.
+  - **Google Gemini (`2.5 Pro / Flash`)**: High-context engine (1M+ tokens) for full-repository analysis, multi-source news digests, and automatic circuit-breaker fallback.
+  - **Ollama (Local)**: Zero-cost local triage, embeddings, and offline execution.
+  - **CostGuard**: Real-time token and USD spend tracking with configurable daily caps.
+- **ECC-Compatible Dynamic Skills & Agents (`SKILL.md` / `AGENT.md`)**: Hot-reloadable Markdown + YAML skill definitions editable directly from the UI — preloaded with Clean Architecture, Clean Code & TDD, Security Review, **Laravel**, **NestJS**, **AdonisJS**, **Spring Boot**, **Rust Axum**, Tech Content/LinkedIn, Lead Website Auditing, and VPS SSH Guardrails.
+- **3-Tier Autonomy & Human-in-the-Loop Gate**:
+  - **Green (Auto)**: Scheduled crons (news digests, job/lead scanning, read-only diagnostics, HTML email reports).
+  - **Orange (1-Click Approval)**: Publishing LinkedIn posts, sending client outreach or job applications, opening GitHub PRs, restarting services — queued for 1-tap approval on Desktop or Mobile.
+  - **Red (Restricted / Double Confirmation)**: Destructive VPS SSH or database operations.
+- **AES-256-GCM Encrypted Vault & QR Mobile Pairing**: Hardware-grade encryption at rest for API keys, SSH keys, GitHub tokens, and SMTP credentials, plus instant QR-code device pairing with revocable JWTs.
+
+---
+
+## Monorepo Architecture
+
+```text
+andando/
+├── Cargo.toml                        # Rust Workspace root (strict lints, zero unsafe, no unwrap)
+├── pnpm-workspace.yaml               # Frontend Workspace (@andando/ui, web PWA, desktop)
+├── docs/
+│   └── ARCHITECTURE_AND_ROADMAP.md   # Master multi-phase engineering blueprint
+├── skills/                           # Dynamic ECC-compatible SKILL.md packs
+├── agents/                           # Dynamic AGENT.md persona & pipeline definitions
+├── crates/
+│   ├── andando-core/                 # Pure Clean Architecture domain, entities, traits & 3-tier safety
+│   ├── andando-db/                   # SQLite persistence + AES-256-GCM encrypted secret vault
+│   ├── andando-llm/                  # DeepSeek / Gemini / Ollama router, JSON guardrails & CostGuard
+│   ├── andando-skills/               # Live SKILL.md & AGENT.md parser, registry & quality pipeline
+│   ├── andando-scheduler/            # 24/7 Cron scheduler & Human-in-the-Loop approval queue
+│   ├── andando-notifier/             # HTML SMTP email reporter & realtime broadcast event bus
+│   └── andando-api/                  # Axum REST + WebSocket server & QR device pairing auth
+├── packages/
+│   └── ui/                           # @andando/ui shared React 19 + TypeScript + Tailwind library
+└── apps/
+    ├── andando-daemon/               # Standalone 24/7 server binary for VPS or local background
+    ├── andando-cli/                  # Fast terminal client
+    ├── andando-web/                  # Installable Mobile PWA & Web cockpit
+    └── andando-desktop/              # Native Tauri v2 Desktop shell embedding andando-api locally
+```
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Rust** `1.80+` (`rustup`)
+- **Node.js** `20+` & **pnpm** `9+`
+
+### 1. Clone & Configure
+
+```bash
+git clone https://github.com/nosleepman1/andando.git
+cd andando
+cp .env.example .env
+```
+
+### 2. Run Backend Daemon & CLI
+
+```bash
+# Start the standalone hybrid API + Cron daemon (http://127.0.0.1:4747)
+cargo run -p andando-daemon
+
+# Check health or interact from the terminal
+cargo run -p andando-cli -- status
+```
+
+### 3. Run Web / Mobile PWA or Tauri Desktop App
+
+```bash
+pnpm install
+
+# Launch Web / Mobile PWA cockpit
+pnpm web:dev
+
+# Launch native Tauri v2 Desktop application
+pnpm desktop:dev
+```
+
+### 4. Run Quality & Test Suites
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm ui:test
+pnpm ui:typecheck
+```
+
+---
+
+## Multi-Phase Roadmap
+
+- [x] **Phase 1 — Hybrid Core Foundation**: Clean Architecture domain, SQLite + `AES-256-GCM` vault, DeepSeek/Gemini/Ollama router with JSON guardrails & `CostGuard`, ECC `SKILL.md` registry, Cron scheduler with Green/Orange/Red approval gates, HTML SMTP email reports, `Axum` REST/WS API with QR pairing, shared `@andando/ui`, Mobile PWA, and Tauri v2 Desktop app.
+- [ ] **Phase 2 — Full-Stack Clean Architecture Coder & DevOps**: Multi-stage *Architect → TDD Coder → Security Reviewer* execution engine with build verification (`Laravel`, `NestJS`, `AdonisJS`, `Spring Boot`, `Rust Axum`), native `russh` VPS operator, and GitHub PR/CI automation.
+- [ ] **Phase 3 — Autonomous Growth, Career & Content**: Parallel prospect website auditor (TLS/speed/SEO/mobile redesign scoring + tailored outreach), job/freelance feed matcher, and cron-driven tech news → blog article & LinkedIn studio.
+
+See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md) for full technical specifications.
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE).
