@@ -1,0 +1,50 @@
+name: Andando CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-engine:
+    name: Rust Clean Architecture & API Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy strict lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run Rust unit & integration tests
+        run: cargo test --workspace
+
+  frontend-ui-pwa:
+    name: Shared @andando/ui, PWA & Desktop Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck @andando/ui
+        run: pnpm ui:typecheck
+      - name: Run @andando/ui Vitest suite
+        run: pnpm ui:test
+      - name: Build Mobile PWA & Desktop frontend bundles
+        run: |
+          pnpm web:build
+          pnpm desktop:build
