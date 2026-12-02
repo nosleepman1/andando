@@ -1,0 +1,20 @@
+[package]
+name = "andando-notifier"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "HTML SMTP email reporting and realtime WebSocket event bus for Andando"
+
+[lints]
+workspace = true
+
+[dependencies]
+andando-core.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+lettre.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
