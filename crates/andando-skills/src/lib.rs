@@ -1,3 +1,22 @@
+//! # `andando-skills` — Dynamic ECC-Compatible `SKILL.md` & `AGENT.md` Engine
+//!
+//! Separates Andando's compiled Rust runtime from domain knowledge by loading hot-editable
+//! Markdown + YAML frontmatter packs (`skills/<slug>/SKILL.md` and `agents/<slug>.md`) modeled
+//! after **Everything Claude Code (ECC)**.
+//!
+//! Changes saved from the Desktop or Mobile UI immediately update the `SKILL.md` files on disk
+//! and take effect on the very next agent execution without recompiling Rust.
+//!
+//! ## Example
+//!
+//! ```rust
+//! use andando_skills::parse_skill_markdown;
+//!
+//! let md = "---\nname: Rust Axum\ndescription: Clean API handlers\ntags: [rust]\n---\n# Rules\nAvoid unwrap.";
+//! let skill = parse_skill_markdown("rust-axum", md).unwrap();
+//! assert_eq!(skill.name, "Rust Axum");
+//! ```
+
 pub mod parser;
 pub mod registry;
 

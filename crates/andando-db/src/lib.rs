@@ -1,3 +1,30 @@
+//! # `andando-db` — SQLite Persistence & `AES-256-GCM` Encrypted Secret Vault
+//!
+//! Provides thread-safe embedded SQLite storage ([`SqliteStore`]) implementing all persistence
+//! ports from [`andando_core`], alongside authenticated [`Aes256GcmCipher`] encryption for
+//! sensitive credentials (LLM API keys, VPS SSH keys, GitHub tokens, and SMTP passwords).
+//!
+//! ## Security Design
+//! - Every secret write generates a fresh cryptographic 96-bit random nonce via `OsRng`.
+//! - Ciphertexts carry a 128-bit Galois/Counter Mode authentication tag; any tampering fails
+//!   closed with [`andando_core::CoreError::VaultFailure`].
+//! - All SQL queries are strictly parameterized (`?1`, `?2`) with WAL mode enabled.
+//!
+//! ## Example
+//!
+//! ```rust
+//! use andando_core::SecretVaultPort;
+//! use andando_db::SqliteStore;
+//!
+//! let store = SqliteStore::open_in_memory("strong_master_passphrase_minimum_16b").unwrap();
+//! let masked = store.put_secret("DEEPSEEK_API_KEY", "sk-live-9876543210fedcba").unwrap();
+//! assert_eq!(masked.masked_preview, "sk-••••••••dcba");
+//! assert_eq!(
+//!     store.get_secret("DEEPSEEK_API_KEY").unwrap().as_deref(),
+//!     Some("sk-live-9876543210fedcba")
+//! );
+//! ```
+
 pub mod crypto;
 pub mod storage;
 

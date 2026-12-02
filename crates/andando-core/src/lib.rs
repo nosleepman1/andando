@@ -1,3 +1,38 @@
+//! # `andando-core` — Pure Clean Architecture Domain Layer
+//!
+//! `andando-core` is the innermost dependency-free layer of the **Andando** Personal AI Agent OS.
+//! It contains **zero** HTTP, SQL, filesystem, or third-party SDK dependencies, ensuring that
+//! every business rule and safety invariant can be tested deterministically in microseconds.
+//!
+//! ## Architectural Guarantees
+//! - **Strict Inward Dependency Rule**: Outer crates (`andando-db`, `andando-llm`, `andando-coder`,
+//!   `andando-devops`, `andando-api`) depend on [`ports`] traits defined here — never the reverse.
+//! - **Immutability by Default**: Domain entities such as [`ApprovalRequest`] and [`CronJobSpec`]
+//!   transition state by returning new validated instances rather than mutating in place.
+//! - **3-Tier Safety Gate**: [`SafetyPolicy`] classifies every autonomous action into
+//!   [`AutonomyTier::GreenAuto`], [`AutonomyTier::OrangeApproval`], or [`AutonomyTier::RedRestricted`],
+//!   and forbids downgrading destructive operations to `GreenAuto`.
+//!
+//! ## Quick Example
+//!
+//! ```rust
+//! use andando_core::{ActionKind, ApprovalRequest, ApprovalStatus, AutonomyTier, SafetyPolicy};
+//!
+//! let policy = SafetyPolicy::new();
+//! assert_eq!(policy.evaluate(ActionKind::ReadFeed), AutonomyTier::GreenAuto);
+//! assert_eq!(policy.classify_ssh_command("rm -rf /srv/app"), AutonomyTier::RedRestricted);
+//!
+//! let pending = ApprovalRequest::new_pending(
+//!     "Open feature Pull Request",
+//!     "fullstack-coder",
+//!     ActionKind::OpenGitHubPr,
+//!     AutonomyTier::OrangeApproval,
+//!     "PR #42: Add NestJS hexagonal billing module",
+//! );
+//! let approved = pending.approve(Some("Reviewed diff".into()), false).unwrap();
+//! assert_eq!(approved.status, ApprovalStatus::Approved);
+//! ```
+
 pub mod error;
 pub mod models;
 pub mod ports;

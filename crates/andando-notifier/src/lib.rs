@@ -1,3 +1,18 @@
+//! # `andando-notifier` — Branded HTML SMTP Reporter & Realtime Event Bus
+//!
+//! Delivers dark-themed HTML executive summaries over STARTTLS SMTP ([`SmtpEmailNotifier`]) and
+//! broadcasts live [`SystemEvent`] notifications to connected Desktop and Mobile WebSocket clients
+//! via [`RealtimeEventBus`].
+//!
+//! ## Example
+//!
+//! ```rust
+//! use andando_notifier::render_executive_email_html;
+//!
+//! let html = render_executive_email_html("Morning VPS Audit", "<p>All 6 containers healthy.</p>");
+//! assert!(html.contains("Morning VPS Audit"));
+//! ```
+
 pub mod email;
 pub mod events;
 

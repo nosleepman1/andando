@@ -1,3 +1,8 @@
+//! Inbound and outbound Clean Architecture port traits (Dependency Inversion boundaries).
+//!
+//! Infrastructure adapters implement these traits so domain services, schedulers, and pipelines
+//! remain completely decoupled from concrete SQLite tables, HTTP clients, or SMTP transports.
+
 use async_trait::async_trait;
 
 use crate::error::CoreResult;
@@ -6,54 +11,88 @@ use crate::models::{
     MaskedSecret, PairedDevice, ProviderHealth, SkillDefinition, TokenUsageRecord, UsageSummary,
 };
 
+/// Outbound port implemented by every LLM backend (`DeepSeek`, `Gemini`, `Ollama`, or test mocks).
 #[async_trait]
 pub trait LlmProviderPort: Send + Sync {
+    /// Returns the canonical [`crate::models::ModelProviderId`] for this adapter.
     fn provider_id(&self) -> crate::models::ModelProviderId;
+    /// Executes a single completion pass against the underlying model API.
     async fn complete(&self, request: &CompletionRequest) -> CoreResult<CompletionResponse>;
+    /// Performs a lightweight configuration and connectivity probe.
     async fn health_check(&self) -> ProviderHealth;
 }
 
+/// Encrypted credential storage port guaranteeing secrets never leak in plaintext listings.
 pub trait SecretVaultPort: Send + Sync {
+    /// Encrypts `plaintext` at rest under `key` and returns a redacted [`MaskedSecret`] preview.
     fn put_secret(&self, key: &str, plaintext: &str) -> CoreResult<MaskedSecret>;
+    /// Decrypts and returns the secret associated with `key`, if present.
     fn get_secret(&self, key: &str) -> CoreResult<Option<String>>;
+    /// Lists all stored secret keys with masked previews (`sk-••••••••9a1f`) safe for UI responses.
     fn list_masked_secrets(&self) -> CoreResult<Vec<MaskedSecret>>;
+    /// Permanently removes a secret from the vault.
     fn delete_secret(&self, key: &str) -> CoreResult<bool>;
 }
 
+/// Persistence port for scheduled [`CronJobSpec`] missions.
 pub trait CronRepositoryPort: Send + Sync {
+    /// Lists all registered cron specifications ordered from newest to oldest.
     fn list_jobs(&self) -> CoreResult<Vec<CronJobSpec>>;
+    /// Retrieves a single cron specification by unique ID.
     fn get_job(&self, id: &str) -> CoreResult<Option<CronJobSpec>>;
+    /// Inserts or updates a validated [`CronJobSpec`].
     fn save_job(&self, job: &CronJobSpec) -> CoreResult<()>;
+    /// Deletes a cron specification by ID.
     fn delete_job(&self, id: &str) -> CoreResult<bool>;
 }
 
+/// Persistence port for Human-in-the-Loop [`ApprovalRequest`] items (`Orange` & `Red` gates).
 pub trait ApprovalRepositoryPort: Send + Sync {
+    /// Lists all pending, approved, and rejected requests ordered by creation timestamp.
     fn list_approvals(&self) -> CoreResult<Vec<ApprovalRequest>>;
+    /// Fetches a single approval request by ID.
     fn get_approval(&self, id: &str) -> CoreResult<Option<ApprovalRequest>>;
+    /// Persists a newly queued or transitioned [`ApprovalRequest`].
     fn save_approval(&self, request: &ApprovalRequest) -> CoreResult<()>;
 }
 
+/// Persistence port for token and USD spend accounting enforced by `CostGuard`.
 pub trait UsageRepositoryPort: Send + Sync {
+    /// Appends an immutable [`TokenUsageRecord`] to the ledger.
     fn record_usage(&self, record: &TokenUsageRecord) -> CoreResult<()>;
+    /// Aggregates today's total spend, request count, and token count against `daily_limit_usd`.
     fn summarize_today(&self, daily_limit_usd: f64) -> CoreResult<UsageSummary>;
 }
 
+/// Persistence port for QR-paired mobile and remote client devices.
 pub trait DeviceRepositoryPort: Send + Sync {
+    /// Lists all paired devices (both active and revoked).
     fn list_devices(&self) -> CoreResult<Vec<PairedDevice>>;
+    /// Persists a newly paired or updated [`PairedDevice`].
     fn save_device(&self, device: &PairedDevice) -> CoreResult<()>;
+    /// Immediately revokes a device ID so subsequent JWT requests fail authentication.
     fn revoke_device(&self, id: &str) -> CoreResult<bool>;
+    /// Returns `true` if and only if the device exists and has not been revoked.
     fn is_device_active(&self, id: &str) -> CoreResult<bool>;
 }
 
+/// Dynamic registry port for hot-reloadable ECC `SKILL.md` packs and `AGENT.md` personas.
 pub trait SkillRegistryPort: Send + Sync {
+    /// Lists all valid [`SkillDefinition`] packs sorted alphabetically by slug.
     fn list_skills(&self) -> CoreResult<Vec<SkillDefinition>>;
+    /// Loads a single [`SkillDefinition`] by slug.
     fn get_skill(&self, slug: &str) -> CoreResult<Option<SkillDefinition>>;
+    /// Creates or overwrites a `SKILL.md` pack on disk without recompiling Rust.
     fn upsert_skill(&self, skill: &SkillDefinition) -> CoreResult<()>;
+    /// Lists all [`AgentProfile`] personas sorted alphabetically by slug.
     fn list_agents(&self) -> CoreResult<Vec<AgentProfile>>;
+    /// Loads a single [`AgentProfile`] by slug.
     fn get_agent(&self, slug: &str) -> CoreResult<Option<AgentProfile>>;
 }
 
+/// Outbound notification port for HTML executive digests and alerts.
 #[async_trait]
 pub trait EmailNotifierPort: Send + Sync {
+    /// Delivers a branded HTML report email to the configured recipient.
     async fn send_html_report(&self, subject: &str, html_body: &str) -> CoreResult<()>;
 }

@@ -1,3 +1,20 @@
+//! # `andando-scheduler` — 24/7 Cron Engine & Human-in-the-Loop Gate
+//!
+//! Evaluates standard 5-field (`30 8 * * 1-5`) and 6-field (`0 30 8 * * 1-5`) cron schedules via
+//! [`parse_flexible_cron`] and dispatches missions through [`SchedulerEngine`]:
+//! - **`GreenAuto`** tasks execute end-to-end and optionally send branded HTML email digests.
+//! - **`OrangeApproval`** and **`RedRestricted`** tasks generate drafts and park safely in the
+//!   persistent approval queue for 1-click Desktop or Smartphone confirmation.
+//!
+//! ## Example
+//!
+//! ```rust
+//! use andando_scheduler::parse_flexible_cron;
+//!
+//! assert!(parse_flexible_cron("0 8 * * 1-5").is_ok());
+//! assert!(parse_flexible_cron("0 0 8 * * 1-5").is_ok());
+//! ```
+
 pub mod engine;
 
 pub use engine::{parse_flexible_cron, CronDispatchOutcome, SchedulerEngine};

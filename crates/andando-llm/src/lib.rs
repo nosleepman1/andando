@@ -1,3 +1,29 @@
+//! # `andando-llm` — Smart Multi-Model Router, DeepSeek JSON Guardrails & CostGuard
+//!
+//! Orchestrates **DeepSeek (`deepseek-reasoner` R1 & `deepseek-chat` V3)**, **Google Gemini 2.5**,
+//! and **local Ollama** behind a unified [`MultiModelRouter`] with automatic circuit-breaker
+//! fallback, deterministic JSON self-correction, and daily USD spend enforcement.
+//!
+//! ## Highlights
+//! - **DeepSeek Guidance**: Strips `<think>...</think>` reasoning blocks and Markdown fences via
+//!   [`extract_clean_json`], retrying up to 3 times with compiler-grade error feedback when
+//!   `expect_json` is enabled.
+//! - **Context-Aware Routing**: Automatically promotes > 48k-token payloads to Gemini's 1M+ window,
+//!   uses DeepSeek R1 for architectural planning, V3 for Clean Code & writing, and Ollama for
+//!   zero-cost local triage.
+//! - **CostGuard**: Blocks paid cloud providers once the daily USD cap is reached while keeping
+//!   zero-cost local Ollama available uninterrupted.
+//!
+//! ## Example
+//!
+//! ```rust
+//! use andando_llm::extract_clean_json;
+//!
+//! let raw = "<think>Validating NestJS DTO</think>\n```json\n{\"valid\": true}\n```";
+//! let value = extract_clean_json(raw).unwrap();
+//! assert_eq!(value["valid"], true);
+//! ```
+
 pub mod guardrail;
 pub mod providers;
 pub mod router;
