@@ -1,0 +1,20 @@
+[package]
+name = "andando-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Lightweight 24/7 Andando server daemon for local PC or remote VPS"
+
+[lints]
+workspace = true
+
+[dependencies]
+andando-api.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+tokio.workspace = true
+
+tracing.workspace = true
+tracing-subscriber.workspace = true
