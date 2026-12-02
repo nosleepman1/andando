@@ -1,0 +1,32 @@
+[package]
+name = "andando-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Axum REST and WebSocket API server with QR device pairing JWT authentication"
+
+[lints]
+workspace = true
+
+[dependencies]
+andando-core.workspace = true
+andando-db.workspace = true
+andando-llm.workspace = true
+andando-notifier.workspace = true
+andando-scheduler.workspace = true
+andando-skills.workspace = true
+axum.workspace = true
+chrono.workspace = true
+jsonwebtoken.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+
