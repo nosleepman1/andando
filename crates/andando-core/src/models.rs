@@ -1,0 +1,339 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::error::{CoreError, CoreResult};
+use crate::safety::{ActionKind, AutonomyTier};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerMode {
+    Local,
+    RemoteVps,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelProviderId {
+    DeepSeek,
+    Gemini,
+    Ollama,
+}
+
+impl ModelProviderId {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DeepSeek => "deepseek",
+            Self::Gemini => "gemini",
+            Self::Ollama => "ollama",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskIntent {
+    ArchitecturePlan,
+    CodeImplementation,
+    EditorialWriting,
+    LargeContextAnalysis,
+    LocalFastTriage,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum RoutingPreference {
+    Auto,
+    Pinned {
+        provider: ModelProviderId,
+        model: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompletionRequest {
+    pub system_prompt: String,
+    pub user_prompt: String,
+    pub intent: TaskIntent,
+    pub routing: RoutingPreference,
+    pub expect_json: bool,
+    pub temperature: f32,
+    pub estimated_context_tokens: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompletionResponse {
+    pub provider: ModelProviderId,
+    pub model: String,
+    pub content: String,
+    pub reasoning_content: Option<String>,
+    pub prompt_tokens: u32,
+    pub completion_tokens: u32,
+    pub estimated_cost_usd: f64,
+    pub latency_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderHealth {
+    pub provider: ModelProviderId,
+    pub configured: bool,
+    pub reachable: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TokenUsageRecord {
+    pub id: String,
+    pub provider: ModelProviderId,
+    pub model: String,
+    pub prompt_tokens: u32,
+    pub completion_tokens: u32,
+    pub cost_usd: f64,
+    pub recorded_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UsageSummary {
+    pub today_cost_usd: f64,
+    pub daily_limit_usd: f64,
+    pub total_requests_today: u64,
+    pub total_tokens_today: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillDefinition {
+    pub slug: String,
+    pub name: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub default_tier: AutonomyTier,
+    pub instructions_markdown: String,
+}
+
+impl SkillDefinition {
+    pub fn new(
+        slug: impl Into<String>,
+        name: impl Into<String>,
+        description: impl Into<String>,
+        tags: Vec<String>,
+        default_tier: AutonomyTier,
+        instructions_markdown: impl Into<String>,
+    ) -> CoreResult<Self> {
+        let slug = slug.into().trim().to_lowercase();
+        let name = name.into().trim().to_string();
+        let instructions_markdown = instructions_markdown.into();
+        if slug.is_empty() || slug.contains("..") || slug.contains('/') || slug.contains('\\') {
+            return Err(CoreError::Validation(
+                "skill slug must be a safe non-empty identifier".to_string(),
+            ));
+        }
+        if name.is_empty() {
+            return Err(CoreError::Validation(
+                "skill name must not be empty".to_string(),
+            ));
+        }
+        if instructions_markdown.trim().is_empty() {
+            return Err(CoreError::Validation(
+                "skill instructions must not be empty".to_string(),
+            ));
+        }
+        Ok(Self {
+            slug,
+            name,
+            description: description.into().trim().to_string(),
+            tags,
+            default_tier,
+            instructions_markdown,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentProfile {
+    pub slug: String,
+    pub name: String,
+    pub role: String,
+    pub default_intent: TaskIntent,
+    pub skill_slugs: Vec<String>,
+    pub system_directive: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CronJobSpec {
+    pub id: String,
+    pub name: String,
+    pub cron_expression: String,
+    pub agent_slug: String,
+    pub action_kind: ActionKind,
+    pub prompt_payload: String,
+    pub send_email_report: bool,
+    pub enabled: bool,
+    pub last_run_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl CronJobSpec {
+    pub fn new(
+        name: impl Into<String>,
+        cron_expression: impl Into<String>,
+        agent_slug: impl Into<String>,
+        action_kind: ActionKind,
+        prompt_payload: impl Into<String>,
+        send_email_report: bool,
+    ) -> CoreResult<Self> {
+        let name = name.into().trim().to_string();
+        let cron_expression = cron_expression.into().trim().to_string();
+        let prompt_payload = prompt_payload.into().trim().to_string();
+        if name.is_empty() {
+            return Err(CoreError::Validation(
+                "cron job name cannot be empty".into(),
+            ));
+        }
+        if cron_expression.split_whitespace().count() < 5 {
+            return Err(CoreError::Validation(
+                "cron expression must have at least 5 fields".into(),
+            ));
+        }
+        if prompt_payload.is_empty() {
+            return Err(CoreError::Validation(
+                "cron prompt payload cannot be empty".into(),
+            ));
+        }
+        Ok(Self {
+            id: Uuid::new_v4().to_string(),
+            name,
+            cron_expression,
+            agent_slug: agent_slug.into().trim().to_string(),
+            action_kind,
+            prompt_payload,
+            send_email_report,
+            enabled: true,
+            last_run_at: None,
+            created_at: Utc::now(),
+        })
+    }
+
+    #[must_use]
+    pub fn with_enabled(&self, enabled: bool) -> Self {
+        Self {
+            enabled,
+            ..self.clone()
+        }
+    }
+
+    #[must_use]
+    pub fn with_recorded_run(&self, timestamp: DateTime<Utc>) -> Self {
+        Self {
+            last_run_at: Some(timestamp),
+            ..self.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalStatus {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalRequest {
+    pub id: String,
+    pub title: String,
+    pub agent_slug: String,
+    pub action_kind: ActionKind,
+    pub tier: AutonomyTier,
+    pub payload_preview: String,
+    pub status: ApprovalStatus,
+    pub decision_note: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub decided_at: Option<DateTime<Utc>>,
+}
+
+impl ApprovalRequest {
+    #[must_use]
+    pub fn new_pending(
+        title: impl Into<String>,
+        agent_slug: impl Into<String>,
+        action_kind: ActionKind,
+        tier: AutonomyTier,
+        payload_preview: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            title: title.into(),
+            agent_slug: agent_slug.into(),
+            action_kind,
+            tier,
+            payload_preview: payload_preview.into(),
+            status: ApprovalStatus::Pending,
+            decision_note: None,
+            created_at: Utc::now(),
+            decided_at: None,
+        }
+    }
+
+    /// Immutable transition to `Approved`. Enforces explicit justification for `RedRestricted`.
+    pub fn approve(
+        &self,
+        confirmation_note: Option<String>,
+        double_confirmed: bool,
+    ) -> CoreResult<Self> {
+        if self.status != ApprovalStatus::Pending {
+            return Err(CoreError::InvalidStateTransition(
+                "only pending approval requests can be approved".into(),
+            ));
+        }
+        if self.tier == AutonomyTier::RedRestricted {
+            let note_valid = confirmation_note
+                .as_deref()
+                .map(|s| s.trim().len() >= 8)
+                .unwrap_or(false);
+            if !double_confirmed || !note_valid {
+                return Err(CoreError::Forbidden(
+                    "red_restricted actions require double confirmation and a justification (>= 8 chars)".into(),
+                ));
+            }
+        }
+        Ok(Self {
+            status: ApprovalStatus::Approved,
+            decision_note: confirmation_note,
+            decided_at: Some(Utc::now()),
+            ..self.clone()
+        })
+    }
+
+    /// Immutable transition to `Rejected`.
+    pub fn reject(&self, reason: Option<String>) -> CoreResult<Self> {
+        if self.status != ApprovalStatus::Pending {
+            return Err(CoreError::InvalidStateTransition(
+                "only pending approval requests can be rejected".into(),
+            ));
+        }
+        Ok(Self {
+            status: ApprovalStatus::Rejected,
+            decision_note: reason,
+            decided_at: Some(Utc::now()),
+            ..self.clone()
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MaskedSecret {
+    pub key: String,
+    pub masked_preview: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairedDevice {
+    pub id: String,
+    pub device_name: String,
+    pub platform: String,
+    pub paired_at: DateTime<Utc>,
+    pub revoked: bool,
+}
