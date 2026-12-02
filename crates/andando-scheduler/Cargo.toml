@@ -1,0 +1,26 @@
+[package]
+name = "andando-scheduler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "24/7 Cron scheduler and 3-tier Human-in-the-Loop approval gate for Andando"
+
+[lints]
+workspace = true
+
+[dependencies]
+andando-core.workspace = true
+andando-llm.workspace = true
+andando-skills.workspace = true
+chrono.workspace = true
+cron.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+andando-db.workspace = true
+async-trait.workspace = true
+
