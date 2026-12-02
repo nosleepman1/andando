@@ -2,3 +2,6 @@ packages:
   - "packages/*"
   - "apps/andando-web"
   - "apps/andando-desktop"
+
+allowBuilds:
+  esbuild: true

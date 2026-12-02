@@ -1,0 +1,261 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { AndandoApiClient, type EndpointConfig } from "./client";
+import { AgentStudioView } from "./components/AgentStudioView";
+import { ApprovalsView } from "./components/ApprovalsView";
+import { CockpitView } from "./components/CockpitView";
+import { CronsView } from "./components/CronsView";
+import { SkillsView } from "./components/SkillsView";
+import { VaultPairingView } from "./components/VaultPairingView";
+import type {
+  AgentProfile,
+  ApprovalRequest,
+  CronJobSpec,
+  MaskedSecret,
+  PairedDevice,
+  SkillDefinition,
+  SystemHealthSnapshot,
+} from "./types";
+
+type NavTab = "cockpit" | "studio" | "approvals" | "crons" | "skills" | "vault";
+
+export interface AndandoAppProps {
+  readonly defaultLocalUrl?: string;
+  readonly defaultRemoteVpsUrl?: string;
+  readonly initialToken?: string;
+}
+
+export function AndandoApp({
+  defaultLocalUrl = "http://127.0.0.1:4747",
+  defaultRemoteVpsUrl = "https://andando.your-vps.example",
+  initialToken,
+}: AndandoAppProps): React.ReactElement {
+  const [activeProfile, setActiveProfile] = useState<"local" | "vps">("local");
+  const [remoteUrl, setRemoteUrl] = useState<string>(defaultRemoteVpsUrl);
+  const [deviceToken, setDeviceToken] = useState<string | undefined>(initialToken);
+  const [tab, setTab] = useState<NavTab>("cockpit");
+
+  const endpoint: EndpointConfig =
+    activeProfile === "local"
+      ? { label: "Local Engine (PC)", baseUrl: defaultLocalUrl, token: deviceToken }
+      : { label: "Remote 24/7 VPS", baseUrl: remoteUrl, token: deviceToken };
+
+  const [health, setHealth] = useState<SystemHealthSnapshot | null>(null);
+  const [skills, setSkills] = useState<readonly SkillDefinition[]>([]);
+  const [agents, setAgents] = useState<readonly AgentProfile[]>([]);
+  const [crons, setCrons] = useState<readonly CronJobSpec[]>([]);
+  const [approvals, setApprovals] = useState<readonly ApprovalRequest[]>([]);
+  const [secrets, setSecrets] = useState<readonly MaskedSecret[]>([]);
+  const [devices, setDevices] = useState<readonly PairedDevice[]>([]);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const client = new AndandoApiClient(endpoint);
+
+  const refreshAll = useCallback(async (): Promise<void> => {
+    const api = new AndandoApiClient({
+      label: activeProfile === "local" ? "Local Engine (PC)" : "Remote 24/7 VPS",
+      baseUrl: activeProfile === "local" ? defaultLocalUrl : remoteUrl,
+      token: deviceToken,
+    });
+
+    try {
+      setSyncError(null);
+      const [h, sk, ag, cr, ap, sec, dev] = await Promise.all([
+        api.getHealth(),
+        api.listSkills(),
+        api.listAgents(),
+        api.listCrons(),
+        api.listApprovals(),
+        api.listSecrets(),
+        api.listDevices(),
+      ]);
+      setHealth(h);
+      setSkills(sk);
+      setAgents(ag);
+      setCrons(cr);
+      setApprovals(ap);
+      setSecrets(sec);
+      setDevices(dev);
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : "Unable to reach Andando Rust engine"
+      );
+    }
+  }, [activeProfile, defaultLocalUrl, remoteUrl, deviceToken]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  const navItems: ReadonlyArray<{ readonly id: NavTab; readonly label: string }> = [
+    { id: "cockpit", label: "Cockpit" },
+    { id: "studio", label: "Agent Studio" },
+    { id: "approvals", label: `Approvals (${approvals.filter((a) => a.status === "pending").length})` },
+    { id: "crons", label: "Crons" },
+    { id: "skills", label: "ECC Skills" },
+    { id: "vault", label: "Vault & QR" },
+  ];
+
+  return (
+    <div className="andando-shell">
+      <aside className="andando-sidebar" aria-label="Main navigation">
+        <div className="andando-brand">
+          <div className="andando-logo">A</div>
+          <div>
+            <h1>Andando</h1>
+            <span>Rust AI Agent OS</span>
+          </div>
+        </div>
+
+        <nav className="andando-nav">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`andando-nav-btn ${tab === item.id ? "andando-nav-btn-active" : ""}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="andando-target-switcher">
+          <span className="andando-subtle">Hybrid Runtime Target</span>
+          <div className="andando-toggle-row">
+            <button
+              type="button"
+              onClick={() => setActiveProfile("local")}
+              className={`andando-chip ${activeProfile === "local" ? "andando-chip-active" : ""}`}
+            >
+              Local PC
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveProfile("vps")}
+              className={`andando-chip ${activeProfile === "vps" ? "andando-chip-active" : ""}`}
+            >
+              24/7 VPS
+            </button>
+          </div>
+          {activeProfile === "vps" && (
+            <input
+              aria-label="Remote VPS API URL"
+              value={remoteUrl}
+              onChange={(e) => setRemoteUrl(e.target.value)}
+              placeholder="https://andando.vps.domain"
+            />
+          )}
+        </div>
+      </aside>
+
+      <main className="andando-main">
+        <header className="andando-topbar">
+          <div>
+            <strong>{endpoint.label}</strong>
+            <span className="andando-subtle"> • {endpoint.baseUrl}</span>
+          </div>
+          <button
+            type="button"
+            className="andando-btn andando-btn-sm"
+            onClick={() => void refreshAll()}
+          >
+            Sync State
+          </button>
+        </header>
+
+        {syncError && (
+          <div role="status" className="andando-alert andando-alert-orange">
+            Engine offline or unreachable ({syncError}). Start{" "}
+            <code>cargo run -p andando-daemon</code> or verify your VPS URL.
+          </div>
+        )}
+
+        {tab === "cockpit" && (
+          <CockpitView health={health} onNavigate={(next) => setTab(next)} />
+        )}
+
+        {tab === "studio" && (
+          <AgentStudioView
+            agents={agents}
+            skills={skills}
+            onExecute={async (req) => {
+              const res = await client.executeAgentChat(req);
+              await refreshAll();
+              return res;
+            }}
+          />
+        )}
+
+        {tab === "approvals" && (
+          <ApprovalsView
+            approvals={approvals}
+            onDecide={async (id, decision) => {
+              await client.decideApproval(id, decision);
+              await refreshAll();
+            }}
+          />
+        )}
+
+        {tab === "crons" && (
+          <CronsView
+            crons={crons}
+            agents={agents}
+            onCreate={async (input) => {
+              await client.createCron(input);
+              await refreshAll();
+            }}
+            onToggle={async (id, enabled) => {
+              await client.toggleCron(id, enabled);
+              await refreshAll();
+            }}
+            onTriggerNow={async (id) => {
+              await client.triggerCronNow(id);
+              await refreshAll();
+            }}
+          />
+        )}
+
+        {tab === "skills" && (
+          <SkillsView
+            skills={skills}
+            onSaveSkill={async (skill) => {
+              await client.upsertSkill(skill);
+              await refreshAll();
+            }}
+          />
+        )}
+
+        {tab === "vault" && (
+          <VaultPairingView
+            secrets={secrets}
+            devices={devices}
+            onSaveSecret={async (k, v) => {
+              await client.saveSecret(k, v);
+              await refreshAll();
+            }}
+            onDeleteSecret={async (k) => {
+              await client.deleteSecret(k);
+              await refreshAll();
+            }}
+            onGeneratePairingQr={() => client.initPairing()}
+            onPairWithCode={async (code, deviceName) => {
+              const exchanged = await client.exchangePairing({
+                pairing_code: code,
+                device_name: deviceName,
+                platform: "pwa-mobile",
+              });
+              setDeviceToken(exchanged.token);
+              await refreshAll();
+            }}
+            onRevokeDevice={async (id) => {
+              await client.revokeDevice(id);
+              await refreshAll();
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

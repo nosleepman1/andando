@@ -1,0 +1,193 @@
+import type {
+  ActionKind,
+  AgentProfile,
+  ApiEnvelope,
+  ApprovalRequest,
+  ChatExecuteRequest,
+  ChatExecuteResponse,
+  CronJobSpec,
+  MaskedSecret,
+  PairedDevice,
+  PairingExchangeResponse,
+  PairingInitResponse,
+  SkillDefinition,
+  SystemHealthSnapshot,
+  UsageSummary,
+} from "./types";
+
+export interface EndpointConfig {
+  readonly label: string;
+  readonly baseUrl: string;
+  readonly token?: string;
+}
+
+export class AndandoApiClient {
+  private readonly config: EndpointConfig;
+
+  public constructor(config: EndpointConfig) {
+    this.config = {
+      ...config,
+      baseUrl: config.baseUrl.replace(/\/+$/, ""),
+    };
+  }
+
+  public withEndpoint(next: Partial<EndpointConfig>): AndandoApiClient {
+    return new AndandoApiClient({ ...this.config, ...next });
+  }
+
+  public get endpoint(): EndpointConfig {
+    return this.config;
+  }
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (this.config.token) {
+      headers.Authorization = `Bearer ${this.config.token}`;
+    }
+
+    const response = await fetch(`${this.config.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        ...headers,
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    });
+
+    const json = (await response.json()) as ApiEnvelope<T>;
+    if (!response.ok || !json.success || json.data === null) {
+      throw new Error(json.error ?? `HTTP ${response.status} request failed`);
+    }
+    return json.data;
+  }
+
+  public getHealth(): Promise<SystemHealthSnapshot> {
+    return this.request<SystemHealthSnapshot>("/api/v1/health");
+  }
+
+  public getUsage(): Promise<UsageSummary> {
+    return this.request<UsageSummary>("/api/v1/usage/summary");
+  }
+
+  public listSkills(): Promise<readonly SkillDefinition[]> {
+    return this.request<readonly SkillDefinition[]>("/api/v1/skills");
+  }
+
+  public upsertSkill(skill: SkillDefinition): Promise<SkillDefinition> {
+    return this.request<SkillDefinition>("/api/v1/skills", {
+      method: "POST",
+      body: JSON.stringify(skill),
+    });
+  }
+
+  public listAgents(): Promise<readonly AgentProfile[]> {
+    return this.request<readonly AgentProfile[]>("/api/v1/agents");
+  }
+
+  public executeAgentChat(payload: ChatExecuteRequest): Promise<ChatExecuteResponse> {
+    return this.request<ChatExecuteResponse>("/api/v1/chat/execute", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public listCrons(): Promise<readonly CronJobSpec[]> {
+    return this.request<readonly CronJobSpec[]>("/api/v1/crons");
+  }
+
+  public createCron(input: {
+    readonly name: string;
+    readonly cron_expression: string;
+    readonly agent_slug: string;
+    readonly action_kind: ActionKind;
+    readonly prompt_payload: string;
+    readonly send_email_report: boolean;
+  }): Promise<CronJobSpec> {
+    return this.request<CronJobSpec>("/api/v1/crons", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public toggleCron(id: string, enabled: boolean): Promise<CronJobSpec> {
+    return this.request<CronJobSpec>(`/api/v1/crons/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    });
+  }
+
+  public triggerCronNow(id: string): Promise<{ readonly outcome: string }> {
+    return this.request<{ readonly outcome: string }>(
+      `/api/v1/crons/${encodeURIComponent(id)}/trigger`,
+      { method: "POST" }
+    );
+  }
+
+  public listApprovals(): Promise<readonly ApprovalRequest[]> {
+    return this.request<readonly ApprovalRequest[]>("/api/v1/approvals");
+  }
+
+  public decideApproval(
+    id: string,
+    decision: {
+      readonly approve: boolean;
+      readonly note?: string;
+      readonly double_confirmed?: boolean;
+    }
+  ): Promise<ApprovalRequest> {
+    return this.request<ApprovalRequest>(
+      `/api/v1/approvals/${encodeURIComponent(id)}/decide`,
+      {
+        method: "POST",
+        body: JSON.stringify(decision),
+      }
+    );
+  }
+
+  public listSecrets(): Promise<readonly MaskedSecret[]> {
+    return this.request<readonly MaskedSecret[]>("/api/v1/vault/secrets");
+  }
+
+  public saveSecret(key: string, value: string): Promise<MaskedSecret> {
+    return this.request<MaskedSecret>("/api/v1/vault/secrets", {
+      method: "POST",
+      body: JSON.stringify({ key, value }),
+    });
+  }
+
+  public deleteSecret(key: string): Promise<{ readonly deleted: boolean }> {
+    return this.request<{ readonly deleted: boolean }>(
+      `/api/v1/vault/secrets/${encodeURIComponent(key)}`,
+      { method: "DELETE" }
+    );
+  }
+
+  public initPairing(): Promise<PairingInitResponse> {
+    return this.request<PairingInitResponse>("/api/v1/auth/pair/init", {
+      method: "POST",
+    });
+  }
+
+  public exchangePairing(input: {
+    readonly pairing_code: string;
+    readonly device_name: string;
+    readonly platform: string;
+  }): Promise<PairingExchangeResponse> {
+    return this.request<PairingExchangeResponse>("/api/v1/auth/pair/exchange", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public listDevices(): Promise<readonly PairedDevice[]> {
+    return this.request<readonly PairedDevice[]>("/api/v1/auth/devices");
+  }
+
+  public revokeDevice(id: string): Promise<{ readonly revoked: boolean }> {
+    return this.request<{ readonly revoked: boolean }>(
+      `/api/v1/auth/devices/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+  }
+}
