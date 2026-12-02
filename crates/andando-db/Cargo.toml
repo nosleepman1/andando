@@ -1,0 +1,25 @@
+[package]
+name = "andando-db"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "SQLite repositories and AES-256-GCM encrypted secret vault for Andando"
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm.workspace = true
+andando-core.workspace = true
+base64.workspace = true
+chrono.workspace = true
+rand.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
+
