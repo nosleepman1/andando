@@ -1,0 +1,25 @@
+[package]
+name = "andando-coder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Multi-stage Clean Architecture polyglot code generator, reviewer, and sandboxed build verifier"
+
+[lints]
+workspace = true
+
+[dependencies]
+andando-core.workspace = true
+andando-llm.workspace = true
+andando-skills.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+andando-db.workspace = true
+async-trait.workspace = true
+uuid.workspace = true
