@@ -20,7 +20,6 @@ pub struct ApiEnvelope<T> {
 }
 
 impl<T: Serialize> ApiEnvelope<T> {
-    #[must_use]
     pub fn ok(data: T) -> Json<Self> {
         Json(Self {
             success: true,
