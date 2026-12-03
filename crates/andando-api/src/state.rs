@@ -1,8 +1,12 @@
+//! Shared application state and bootstrap wiring for the Andando HTTP/WebSocket engine.
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use andando_coder::{EngineeringPipeline, WorkspaceVerifier};
 use andando_core::{CoreResult, SafetyPolicy, ServerMode};
 use andando_db::SqliteStore;
+use andando_devops::{GitHubConnector, RusshTransport, SshTransportPort, VpsSshOperator};
 use andando_llm::{DeepSeekProvider, GeminiProvider, MultiModelRouter, OllamaProvider};
 use andando_notifier::{RealtimeEventBus, SmtpEmailNotifier};
 use andando_scheduler::SchedulerEngine;
@@ -10,24 +14,41 @@ use andando_skills::FileSystemSkillRegistry;
 
 use crate::auth::PairingManager;
 
+/// Runtime configuration used to bootstrap an [`AppState`] instance locally or on a VPS.
 #[derive(Debug, Clone)]
 pub struct AppConfig {
+    /// Bind host address (`127.0.0.1` in local mode, `0.0.0.0` behind TLS/Tailscale on VPS).
     pub host: String,
+    /// Bind TCP port (defaults to `4747`).
     pub port: u16,
+    /// Execution topology (`Local` vs `RemoteVps` zero-trust JWT enforcement).
     pub mode: ServerMode,
+    /// Directory storing the encrypted SQLite database (`andando.sqlite3`).
     pub data_dir: PathBuf,
+    /// Directory containing dynamic ECC `skills/<slug>/SKILL.md` packs.
     pub skills_dir: PathBuf,
+    /// Directory containing dynamic `agents/<slug>.md` personas.
     pub agents_dir: PathBuf,
+    /// Master passphrase/key deriving the `AES-256-GCM` secret vault key.
     pub master_key: String,
+    /// Signing key for paired mobile/remote `HS256` device JWTs.
     pub jwt_secret: String,
+    /// Daily cloud LLM spend cap in USD enforced by `CostGuard`.
     pub daily_budget_usd: f64,
+    /// Base URL for DeepSeek's OpenAI-compatible API.
     pub deepseek_base_url: String,
+    /// Base URL for Google Gemini's `generateContent` API.
     pub gemini_base_url: String,
+    /// Base URL for local Ollama daemon.
     pub ollama_base_url: String,
+    /// Default local Ollama model tag.
     pub ollama_default_model: String,
+    /// Base URL for GitHub REST v3 API (`https://api.github.com`).
+    pub github_api_base_url: String,
 }
 
 impl AppConfig {
+    /// Loads [`AppConfig`] from process environment variables with sensible local defaults.
     #[must_use]
     pub fn from_env() -> Self {
         let mode = match std::env::var("ANDANDO_MODE")
@@ -71,25 +92,54 @@ impl AppConfig {
                 .unwrap_or_else(|_| "http://127.0.0.1:11434".into()),
             ollama_default_model: std::env::var("OLLAMA_DEFAULT_MODEL")
                 .unwrap_or_else(|_| "qwen2.5-coder:7b".into()),
+            github_api_base_url: std::env::var("GITHUB_API_BASE_URL")
+                .unwrap_or_else(|_| "https://api.github.com".into()),
         }
     }
 }
 
+/// Thread-safe dependency container shared across Axum HTTP and WebSocket handlers.
 pub struct AppState {
+    /// Active server topology mode (`Local` vs `RemoteVps`).
     pub mode: ServerMode,
+    /// Public base URL encoded into QR pairing payloads.
     pub public_base_url: String,
+    /// SQLite repository and `AES-256-GCM` secret vault.
     pub store: Arc<SqliteStore>,
+    /// Hot-reloadable ECC `SKILL.md` and `AGENT.md` registry.
     pub skills: Arc<FileSystemSkillRegistry>,
+    /// Multi-LLM router (`DeepSeek`, `Gemini`, `Ollama`) with JSON guardrails and `CostGuard`.
     pub router: Arc<MultiModelRouter>,
+    /// Phase 2 polyglot Clean Architecture code generation & review pipeline.
+    pub coder_pipeline: Arc<EngineeringPipeline>,
+    /// Phase 2 sandboxed local build/test toolchain verifier.
+    pub workspace_verifier: Arc<WorkspaceVerifier>,
+    /// Phase 2 guarded pure-Rust SSHv2 VPS operator.
+    pub vps_operator: Arc<VpsSshOperator>,
+    /// Phase 2 GitHub repository, CI, and Pull Request connector.
+    pub github: Arc<GitHubConnector>,
+    /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
+    /// Broadcast channel feeding live WebSocket clients.
     pub events: RealtimeEventBus,
+    /// QR pairing code issuer and `HS256` device JWT verifier.
     pub pairing: PairingManager,
 }
 
+/// Atomic reference-counted handle to [`AppState`].
 pub type SharedState = Arc<AppState>;
 
 impl AppState {
+    /// Bootstraps all production subsystems including the pure-Rust `russh` SSH transport.
     pub fn bootstrap(config: &AppConfig) -> CoreResult<SharedState> {
+        Self::bootstrap_with_ssh(config, Arc::new(RusshTransport::new()))
+    }
+
+    /// Bootstraps all subsystems with a custom [`SshTransportPort`] (useful for integration tests).
+    pub fn bootstrap_with_ssh(
+        config: &AppConfig,
+        ssh_transport: Arc<dyn SshTransportPort>,
+    ) -> CoreResult<SharedState> {
         let db_path = config.data_dir.join("andando.sqlite3");
         let store = Arc::new(SqliteStore::open(db_path, &config.master_key)?);
         let skills = Arc::new(FileSystemSkillRegistry::new(
@@ -98,6 +148,8 @@ impl AppState {
         )?);
 
         let vault_port: Arc<dyn andando_core::SecretVaultPort> = store.clone();
+        let approval_port: Arc<dyn andando_core::ApprovalRepositoryPort> = store.clone();
+
         let deepseek = Arc::new(DeepSeekProvider::new(
             vault_port.clone(),
             &config.deepseek_base_url,
@@ -118,6 +170,20 @@ impl AppState {
             config.daily_budget_usd,
         ));
 
+        let coder_pipeline = Arc::new(EngineeringPipeline::new(skills.clone(), router.clone()));
+        let workspace_verifier = Arc::new(WorkspaceVerifier::default());
+        let vps_operator = Arc::new(VpsSshOperator::new(
+            vault_port.clone(),
+            approval_port.clone(),
+            ssh_transport,
+            SafetyPolicy::new(),
+        ));
+        let github = Arc::new(GitHubConnector::new(
+            vault_port.clone(),
+            approval_port,
+            &config.github_api_base_url,
+        )?);
+
         let mailer = Arc::new(SmtpEmailNotifier::new(vault_port));
         let scheduler = Arc::new(SchedulerEngine::new(
             store.clone(),
@@ -137,6 +203,10 @@ impl AppState {
             store,
             skills,
             router,
+            coder_pipeline,
+            workspace_verifier,
+            vps_operator,
+            github,
             scheduler,
             events: RealtimeEventBus::default(),
             pairing,

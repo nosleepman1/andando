@@ -1,5 +1,17 @@
+//! # `andando-api` — Hybrid Axum REST & WebSocket Server
+//!
+//! Exposes Andando's Clean Architecture domain, Multi-LLM Router, Polyglot Coder Pipeline,
+//! Pure-Rust `russh` VPS Operator, GitHub Connector, Cron Scheduler, and `AES-256-GCM` Vault
+//! over a uniform JSON envelope (`{ success, data, error, meta }`) and live WebSocket feed.
+//!
+//! ## Security Modes
+//! - **`ServerMode::Local`**: Loopback workstation mode embedded inside Tauri v2 Desktop.
+//! - **`ServerMode::RemoteVps`**: Zero-trust mode enforcing signed `HS256` device JWTs issued
+//!   via 5-minute single-use QR pairing codes, with instant per-device revocation.
+
 pub mod auth;
 pub mod envelope;
+pub mod phase2_routes;
 pub mod routes;
 pub mod state;
 
@@ -10,6 +22,7 @@ use tower_http::cors::{Any, CorsLayer};
 
 pub use state::{AppConfig, AppState, SharedState};
 
+/// Constructs the complete Axum [`Router`] with CORS and `RemoteVps` JWT middleware attached.
 pub fn build_router(state: SharedState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -25,6 +38,38 @@ pub fn build_router(state: SharedState) -> Router {
         )
         .route("/api/v1/agents", get(routes::list_agents))
         .route("/api/v1/chat/execute", post(routes::execute_chat))
+        .route(
+            "/api/v1/coder/pipeline",
+            post(phase2_routes::run_coder_pipeline),
+        )
+        .route(
+            "/api/v1/coder/verify",
+            post(phase2_routes::verify_workspace),
+        )
+        .route(
+            "/api/v1/devops/vps/playbook",
+            post(phase2_routes::run_vps_playbook),
+        )
+        .route(
+            "/api/v1/devops/vps/command",
+            post(phase2_routes::submit_vps_command),
+        )
+        .route(
+            "/api/v1/devops/vps/approvals/:id/execute",
+            post(phase2_routes::execute_approved_vps_command),
+        )
+        .route(
+            "/api/v1/devops/github/:owner/:repo/summary",
+            get(phase2_routes::get_github_summary),
+        )
+        .route(
+            "/api/v1/devops/github/pr/propose",
+            post(phase2_routes::propose_github_pr),
+        )
+        .route(
+            "/api/v1/devops/github/pr/:id/execute",
+            post(phase2_routes::execute_approved_github_pr),
+        )
         .route(
             "/api/v1/crons",
             get(routes::list_crons).post(routes::create_cron),
@@ -91,6 +136,7 @@ mod tests {
             gemini_base_url: "https://generativelanguage.googleapis.com/v1beta".into(),
             ollama_base_url: "http://127.0.0.1:11434".into(),
             ollama_default_model: "qwen2.5-coder:7b".into(),
+            github_api_base_url: "https://api.github.com".into(),
         };
         AppState::bootstrap(&cfg).expect("bootstrap state")
     }

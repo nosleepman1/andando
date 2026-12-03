@@ -1,3 +1,5 @@
+//! Command-line interface for interacting with a local or remote 24/7 VPS Andando engine.
+
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use reqwest::Client;
@@ -6,6 +8,7 @@ use serde_json::{json, Value};
 #[derive(Debug, Parser)]
 #[command(name = "andando", version, about = "Andando Personal AI Agent OS CLI")]
 struct Cli {
+    /// Base URL of the local or VPS Andando HTTP server.
     #[arg(
         long,
         env = "ANDANDO_ENDPOINT",
@@ -13,6 +16,7 @@ struct Cli {
     )]
     endpoint: String,
 
+    /// Optional paired device Bearer JWT (required when `ANDANDO_MODE=remote_vps`).
     #[arg(long, env = "ANDANDO_TOKEN")]
     token: Option<String>,
 
@@ -22,15 +26,15 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Inspect server health, provider status, and daily CostGuard summary
+    /// Inspect server health, provider status, and daily CostGuard summary.
     Status,
-    /// List available ECC-powered agents
+    /// List available ECC-powered agents.
     Agents,
-    /// List scheduled Cron missions
+    /// List scheduled Cron missions.
     Crons,
-    /// Generate a 5-minute smartphone QR pairing code
+    /// Generate a 5-minute smartphone QR pairing code.
     Pair,
-    /// Execute a guided prompt with a specialized agent
+    /// Execute a guided prompt with a specialized agent.
     Ask {
         #[arg(short, long, default_value = "fullstack-coder")]
         agent: String,
@@ -38,6 +42,19 @@ enum Commands {
         routing: String,
         prompt: String,
     },
+    /// Run the 3-stage Clean Architecture Coder pipeline (`laravel`, `nest_js`, `adonis_js`, `spring_boot`, `rust_axum`).
+    Code {
+        #[arg(short, long, default_value = "nest_js")]
+        stack: String,
+        feature_spec: String,
+    },
+    /// Execute a read-only VPS diagnostic playbook (`system_overview`, `docker_containers`, `nginx_status`, `recent_journal_errors`).
+    Vps {
+        #[arg(short, long, default_value = "system_overview")]
+        playbook: String,
+    },
+    /// Fetch GitHub repository stats, open PRs, and latest CI runs.
+    Github { owner: String, repo: String },
 }
 
 #[tokio::main]
@@ -116,6 +133,47 @@ async fn main() -> Result<()> {
             } else {
                 println!("{}", serde_json::to_string_pretty(&data)?);
             }
+        }
+        Commands::Code {
+            stack,
+            feature_spec,
+        } => {
+            let body = json!({
+                "stack": stack,
+                "feature_spec": feature_spec
+            });
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/coder/pipeline"),
+                &cli.token,
+                Some(body),
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::Vps { playbook } => {
+            let body = json!({ "playbook": playbook });
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/devops/vps/playbook"),
+                &cli.token,
+                Some(body),
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::Github { owner, repo } => {
+            let data = call_api(
+                &client,
+                "GET",
+                &format!("{base}/api/v1/devops/github/{owner}/{repo}/summary"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
         }
     }
 

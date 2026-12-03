@@ -77,6 +77,7 @@ async fn full_phase1_workflow_skills_vault_chat_cron_and_approvals() {
         gemini_base_url: "http://127.0.0.1:9".into(),
         ollama_base_url: mock_ollama_url,
         ollama_default_model: "qwen2.5-coder:7b".into(),
+        github_api_base_url: "https://api.github.com".into(),
     };
 
     let state = AppState::bootstrap(&cfg).expect("bootstrap");

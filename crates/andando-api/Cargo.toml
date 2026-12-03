@@ -11,8 +11,10 @@ description = "Axum REST and WebSocket API server with QR device pairing JWT aut
 workspace = true
 
 [dependencies]
+andando-coder.workspace = true
 andando-core.workspace = true
 andando-db.workspace = true
+andando-devops.workspace = true
 andando-llm.workspace = true
 andando-notifier.workspace = true
 andando-scheduler.workspace = true
@@ -28,5 +30,6 @@ tower-http.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 tower.workspace = true
 
