@@ -140,3 +140,112 @@ export interface ChatExecuteResponse {
   readonly latency_ms: number;
   readonly applied_skills: readonly string[];
 }
+
+export type FrameworkStack =
+  | "laravel"
+  | "nest_js"
+  | "adonis_js"
+  | "spring_boot"
+  | "rust_axum";
+
+export type ArchitectureLayer =
+  | "domain"
+  | "application"
+  | "infrastructure"
+  | "tests";
+
+export interface PlannedFileSpec {
+  readonly relative_path: string;
+  readonly layer: ArchitectureLayer;
+  readonly responsibility: string;
+}
+
+export interface ArchitectureBlueprint {
+  readonly summary: string;
+  readonly bounded_context: string;
+  readonly planned_files: readonly PlannedFileSpec[];
+  readonly security_invariants: readonly string[];
+  readonly test_strategy: readonly string[];
+}
+
+export interface GeneratedArtifact {
+  readonly relative_path: string;
+  readonly layer: ArchitectureLayer;
+  readonly language: string;
+  readonly content: string;
+}
+
+export interface CodeReviewVerdict {
+  readonly passed: boolean;
+  readonly score: number;
+  readonly critical_findings: readonly string[];
+  readonly suggestions: readonly string[];
+}
+
+export interface EngineeringRunReport {
+  readonly stack: FrameworkStack;
+  readonly blueprint: ArchitectureBlueprint;
+  readonly artifacts: readonly GeneratedArtifact[];
+  readonly review: CodeReviewVerdict;
+  readonly self_healed: boolean;
+  readonly total_cost_usd: number;
+  readonly total_tokens: number;
+}
+
+export interface VerificationReport {
+  readonly executed_program: string;
+  readonly args: readonly string[];
+  readonly exit_code: number;
+  readonly passed: boolean;
+  readonly stdout_tail: string;
+  readonly stderr_tail: string;
+  readonly duration_ms: number;
+}
+
+export type VpsPlaybook =
+  | "system_overview"
+  | "docker_containers"
+  | "nginx_status"
+  | "recent_journal_errors";
+
+export type VpsCommandOutcome =
+  | {
+      readonly status: "executed_auto";
+      readonly command: string;
+      readonly exit_code: number;
+      readonly stdout: string;
+      readonly stderr: string;
+    }
+  | {
+      readonly status: "queued_for_approval";
+      readonly approval_id: string;
+      readonly tier: AutonomyTier;
+      readonly command: string;
+    };
+
+export interface GitHubPullRequestSummary {
+  readonly number: number;
+  readonly title: string;
+  readonly state: string;
+  readonly html_url: string;
+  readonly head_branch: string;
+  readonly base_branch: string;
+}
+
+export interface GitHubWorkflowRunSummary {
+  readonly id: number;
+  readonly name: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly html_url: string;
+}
+
+export interface GitHubRepoDashboard {
+  readonly full_name: string;
+  readonly description: string | null;
+  readonly default_branch: string;
+  readonly stars: number;
+  readonly open_issues: number;
+  readonly open_prs: readonly GitHubPullRequestSummary[];
+  readonly recent_runs: readonly GitHubWorkflowRunSummary[];
+}

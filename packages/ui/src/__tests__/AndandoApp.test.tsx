@@ -60,6 +60,16 @@ describe("@andando/ui shared cockpit", () => {
     expect(
       screen.getByText("AES-256-GCM Encrypted Secret Vault")
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Polyglot Coder" }));
+    expect(
+      screen.getByText("3-Stage Clean Architecture Engineering Pipeline")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "DevOps (VPS & GitHub)" }));
+    expect(
+      screen.getByText("Guarded VPS SSH Operator (Pure-Rust russh)")
+    ).toBeInTheDocument();
   });
 
   it("renders accessible deterministic QR pairing SVG", () => {

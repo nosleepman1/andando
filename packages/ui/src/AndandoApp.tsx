@@ -3,7 +3,9 @@ import { AndandoApiClient, type EndpointConfig } from "./client";
 import { AgentStudioView } from "./components/AgentStudioView";
 import { ApprovalsView } from "./components/ApprovalsView";
 import { CockpitView } from "./components/CockpitView";
+import { CoderPipelineView } from "./components/CoderPipelineView";
 import { CronsView } from "./components/CronsView";
+import { DevOpsView } from "./components/DevOpsView";
 import { SkillsView } from "./components/SkillsView";
 import { VaultPairingView } from "./components/VaultPairingView";
 import type {
@@ -16,7 +18,15 @@ import type {
   SystemHealthSnapshot,
 } from "./types";
 
-type NavTab = "cockpit" | "studio" | "approvals" | "crons" | "skills" | "vault";
+type NavTab =
+  | "cockpit"
+  | "studio"
+  | "coder"
+  | "devops"
+  | "approvals"
+  | "crons"
+  | "skills"
+  | "vault";
 
 export interface AndandoAppProps {
   readonly defaultLocalUrl?: string;
@@ -91,6 +101,8 @@ export function AndandoApp({
   const navItems: ReadonlyArray<{ readonly id: NavTab; readonly label: string }> = [
     { id: "cockpit", label: "Cockpit" },
     { id: "studio", label: "Agent Studio" },
+    { id: "coder", label: "Polyglot Coder" },
+    { id: "devops", label: "DevOps (VPS & GitHub)" },
     { id: "approvals", label: `Approvals (${approvals.filter((a) => a.status === "pending").length})` },
     { id: "crons", label: "Crons" },
     { id: "skills", label: "ECC Skills" },
@@ -184,6 +196,38 @@ export function AndandoApp({
               const res = await client.executeAgentChat(req);
               await refreshAll();
               return res;
+            }}
+          />
+        )}
+
+        {tab === "coder" && (
+          <CoderPipelineView
+            onRunPipeline={async (input) => {
+              const res = await client.runCoderPipeline(input);
+              await refreshAll();
+              return res;
+            }}
+            onVerifyWorkspace={(input) => client.verifyWorkspaceBuild(input)}
+          />
+        )}
+
+        {tab === "devops" && (
+          <DevOpsView
+            onRunPlaybook={async (pb) => {
+              const out = await client.runVpsPlaybook(pb);
+              await refreshAll();
+              return out;
+            }}
+            onSubmitVpsCommand={async (cmd) => {
+              const out = await client.submitVpsCommand(cmd);
+              await refreshAll();
+              return out;
+            }}
+            onFetchGitHub={(owner, repo) => client.getGitHubDashboard(owner, repo)}
+            onProposePr={async (input) => {
+              const queued = await client.proposeGitHubPr(input);
+              await refreshAll();
+              return queued;
             }}
           />
         )}

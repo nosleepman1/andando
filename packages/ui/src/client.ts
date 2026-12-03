@@ -6,6 +6,9 @@ import type {
   ChatExecuteRequest,
   ChatExecuteResponse,
   CronJobSpec,
+  EngineeringRunReport,
+  FrameworkStack,
+  GitHubRepoDashboard,
   MaskedSecret,
   PairedDevice,
   PairingExchangeResponse,
@@ -13,6 +16,9 @@ import type {
   SkillDefinition,
   SystemHealthSnapshot,
   UsageSummary,
+  VerificationReport,
+  VpsCommandOutcome,
+  VpsPlaybook,
 } from "./types";
 
 export interface EndpointConfig {
@@ -189,5 +195,62 @@ export class AndandoApiClient {
       `/api/v1/auth/devices/${encodeURIComponent(id)}`,
       { method: "DELETE" }
     );
+  }
+
+  public runCoderPipeline(input: {
+    readonly stack: FrameworkStack;
+    readonly feature_spec: string;
+  }): Promise<EngineeringRunReport> {
+    return this.request<EngineeringRunReport>("/api/v1/coder/pipeline", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public verifyWorkspaceBuild(input: {
+    readonly workspace_dir: string;
+    readonly stack: FrameworkStack;
+  }): Promise<VerificationReport> {
+    return this.request<VerificationReport>("/api/v1/coder/verify", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public runVpsPlaybook(playbook: VpsPlaybook): Promise<VpsCommandOutcome> {
+    return this.request<VpsCommandOutcome>("/api/v1/devops/vps/playbook", {
+      method: "POST",
+      body: JSON.stringify({ playbook }),
+    });
+  }
+
+  public submitVpsCommand(command: string): Promise<VpsCommandOutcome> {
+    return this.request<VpsCommandOutcome>("/api/v1/devops/vps/command", {
+      method: "POST",
+      body: JSON.stringify({ command }),
+    });
+  }
+
+  public getGitHubDashboard(
+    owner: string,
+    repo: string
+  ): Promise<GitHubRepoDashboard> {
+    return this.request<GitHubRepoDashboard>(
+      `/api/v1/devops/github/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/summary`
+    );
+  }
+
+  public proposeGitHubPr(input: {
+    readonly owner: string;
+    readonly repo: string;
+    readonly title: string;
+    readonly head_branch: string;
+    readonly base_branch: string;
+    readonly body: string;
+  }): Promise<ApprovalRequest> {
+    return this.request<ApprovalRequest>("/api/v1/devops/github/pr/propose", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 }
