@@ -23,7 +23,11 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Clippy strict lints
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Run Rust unit & integration tests
+      - name: Build & verify Rustdoc (zero broken links or warnings)
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps
+      - name: Run Rust unit, integration & doctests
         run: cargo test --workspace
 
   frontend-ui-pwa:

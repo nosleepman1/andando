@@ -107,10 +107,10 @@ Pour toute tâche d'ingénierie logicielle :
 - API `Axum` REST + WebSocket + Appairage Mobile QR Code JWT (`andando-api`), `andando-daemon` & `andando-cli`.
 - Package partagé `@andando/ui`, Mobile PWA (`andando-web`), Desktop `Tauri v2` (`andando-desktop`) et CI GitHub Actions.
 
-### Phase 2 — Ingénierie Multi-Frameworks & DevOps (VPS SSH + GitHub)
-- Sandbox d'exécution locale/workspace permettant à `fullstack-coder` d'exécuter réellement les suites de tests (`php artisan test`, `pnpm test`, `./mvnw test`, `cargo test`) et de boucler jusqu'au vert.
-- Connecteur SSH natif (`russh`) vers votre VPS avec terminal d'audit en lecture seule (Vert) et exécution de playbooks de déploiement validés en 1 clic (Orange).
-- Connecteur GitHub complet (branches, commits atomiques, ouverture de Pull Requests détaillées, surveillance des workflows GitHub Actions).
+### Phase 2 — Ingénierie Multi-Frameworks & DevOps (Livrée)
+- **`crates/andando-coder`** : Pipeline Clean Architecture en 3 étapes (*Architect Blueprint → Fullstack TDD Coder → Adversarial Security Reviewer* avec passe d'auto-correction automatique si le Reviewer détecte une anomalie critique) + `WorkspaceVerifier` sandboxé sans interpolation shell pour **Laravel, NestJS, AdonisJS v6, Spring Boot et Rust Axum**.
+- **`crates/andando-devops`** : Opérateur SSHv2 pur Rust (`russh` + `ring`, zéro dépendance C OpenSSL) déchiffrant les clés en mémoire vive avec playbooks de diagnostic `GreenAuto` et interception des commandes chaînées/destructrices vers la file d'approbation, plus connecteur GitHub REST v3 (dashboard repo, CI Actions, propositions de Pull Requests soumises à validation 1-clic).
+- **Documentation Open Source & `rustdoc`** : Documentation complète au niveau crates/modules/traits avec doc-tests exécutables (`cargo test --doc`), `CONTRIBUTING.md`, `SECURITY.md` et vérification stricte `RUSTDOCFLAGS="-D warnings"` dans GitHub Actions CI.
 
 ### Phase 3 — Croissance Commerciale, Veille Carrière & Studio Éditorial
 - **Moteur d'Audit de Sites Clients** : crawler asynchrone léger analysant une liste d'entreprises ciblées (TTFB, validité SSL, viewport mobile, balises meta/OpenGraph, stack obsolète détectée), calculant un *Score d'Opportunité de Refonte (0-100)* et préparant le dossier commercial + email personnalisé dans la file Orange, avec synthèse envoyée par Email chaque matin.

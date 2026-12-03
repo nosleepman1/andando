@@ -53,6 +53,8 @@ andando/
 │   ├── andando-db/                   # SQLite persistence + AES-256-GCM encrypted secret vault
 │   ├── andando-llm/                  # DeepSeek / Gemini / Ollama router, JSON guardrails & CostGuard
 │   ├── andando-skills/               # Live SKILL.md & AGENT.md parser, registry & quality pipeline
+│   ├── andando-coder/                # 3-stage polyglot Clean Archi coder, reviewer & sandboxed verifier
+│   ├── andando-devops/               # Pure-Rust russh VPS SSH operator & GitHub repo/PR/CI connector
 │   ├── andando-scheduler/            # 24/7 Cron scheduler & Human-in-the-Loop approval queue
 │   ├── andando-notifier/             # HTML SMTP email reporter & realtime broadcast event bus
 │   └── andando-api/                  # Axum REST + WebSocket server & QR device pairing auth
@@ -104,11 +106,12 @@ pnpm web:dev
 pnpm desktop:dev
 ```
 
-### 4. Run Quality & Test Suites
+### 4. Run Quality, Rustdoc & Test Suites
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo test --workspace
 pnpm ui:test
 pnpm ui:typecheck
@@ -119,10 +122,10 @@ pnpm ui:typecheck
 ## Multi-Phase Roadmap
 
 - [x] **Phase 1 — Hybrid Core Foundation**: Clean Architecture domain, SQLite + `AES-256-GCM` vault, DeepSeek/Gemini/Ollama router with JSON guardrails & `CostGuard`, ECC `SKILL.md` registry, Cron scheduler with Green/Orange/Red approval gates, HTML SMTP email reports, `Axum` REST/WS API with QR pairing, shared `@andando/ui`, Mobile PWA, and Tauri v2 Desktop app.
-- [ ] **Phase 2 — Full-Stack Clean Architecture Coder & DevOps**: Multi-stage *Architect → TDD Coder → Security Reviewer* execution engine with build verification (`Laravel`, `NestJS`, `AdonisJS`, `Spring Boot`, `Rust Axum`), native `russh` VPS operator, and GitHub PR/CI automation.
+- [x] **Phase 2 — Full-Stack Clean Architecture Coder & DevOps**: Multi-stage *Architect → TDD Coder → Security Reviewer* execution engine with self-healing & sandboxed build verification (`Laravel`, `NestJS`, `AdonisJS`, `Spring Boot`, `Rust Axum`), pure-Rust `russh` VPS SSH operator, GitHub PR/CI automation, and comprehensive `rustdoc` + executable doctests.
 - [ ] **Phase 3 — Autonomous Growth, Career & Content**: Parallel prospect website auditor (TLS/speed/SEO/mobile redesign scoring + tailored outreach), job/freelance feed matcher, and cron-driven tech news → blog article & LinkedIn studio.
 
-See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md) for full technical specifications.
+See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md) for full specifications.
 
 ---
 
