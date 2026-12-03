@@ -42,7 +42,7 @@ pub use models::{
 };
 pub use pipeline::EngineeringPipeline;
 pub use stack::FrameworkStack;
-pub use verifier::WorkspaceVerifier;
+pub use verifier::{extract_markdown_file_artifacts, WorkspaceVerifier};
 
 #[cfg(test)]
 mod tests {

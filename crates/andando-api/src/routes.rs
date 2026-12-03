@@ -5,8 +5,9 @@ use axum::Json;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
+use andando_coder::extract_markdown_file_artifacts;
 use andando_core::{
-    ActionKind, AgentProfile, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus,
+    ActionKind, AgentProfile, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus, ChatTurn,
     CompletionRequest, CoreError, CronJobSpec, CronRepositoryPort, DeviceRepositoryPort,
     MaskedSecret, ModelProviderId, PairedDevice, ProviderHealth, RoutingPreference,
     SecretVaultPort, ServerMode, SkillDefinition, SkillRegistryPort, UsageRepositoryPort,
@@ -89,11 +90,16 @@ pub struct ChatExecuteDto {
     pub agent_slug: String,
     #[serde(default)]
     pub extra_skill_slugs: Vec<String>,
+    #[serde(default)]
+    pub history: Vec<ChatTurn>,
     pub prompt: String,
     #[serde(default = "default_auto_mode")]
     pub routing_mode: String,
     #[serde(default)]
     pub expect_json: bool,
+    /// Optional target directory where fenced `filepath:...` blocks are written on disk.
+    #[serde(default)]
+    pub workspace_dir: Option<String>,
 }
 
 fn default_auto_mode() -> String {
@@ -111,6 +117,8 @@ pub struct ChatExecuteResponseDto {
     pub estimated_cost_usd: f64,
     pub latency_ms: u64,
     pub applied_skills: Vec<String>,
+    pub resolved_workspace_dir: Option<String>,
+    pub written_files: Vec<String>,
 }
 
 pub async fn execute_chat(
@@ -123,9 +131,30 @@ pub async fn execute_chat(
         )));
     }
 
-    let (agent, applied_skills, system_prompt) = state
+    let (agent, applied_skills, mut system_prompt) = state
         .skills
         .compose_agent_prompt(&req.agent_slug, &req.extra_skill_slugs)?;
+
+    let clean_ws_dir = req
+        .workspace_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    if clean_ws_dir.is_some() && !req.expect_json {
+        system_prompt.push_str(
+            "\n\n[FILE GENERATION CONTRACT]\n\
+             Whenever the user asks you to create code, configurations, Dockerfiles, Terraform, \
+             or CI/CD pipelines (e.g. GitHub Actions, AWS ECS/Lambda/CDK), emit EVERY file as a \
+             complete fenced code block with its relative path in the fence header using \
+             `filepath:<relative/path>`, for example:\n\
+             ```yaml filepath:.github/workflows/deploy-aws.yml\n\
+             ...\n\
+             ```\n\
+             Andando will automatically materialize each `filepath:` block onto the user's disk.\n",
+        );
+    }
 
     let routing = match req.routing_mode.as_str() {
         "deepseek_r1" => RoutingPreference::Pinned {
@@ -147,18 +176,42 @@ pub async fn execute_chat(
         _ => RoutingPreference::Auto,
     };
 
+    let history_chars: usize = req.history.iter().map(|h| h.content.len()).sum();
     let completion = state
         .router
         .execute(&CompletionRequest {
             system_prompt,
+            history: req.history,
             user_prompt: req.prompt.clone(),
             intent: agent.default_intent,
             routing,
             expect_json: req.expect_json,
             temperature: 0.2,
-            estimated_context_tokens: (system_prompt_len(&req.prompt) / 3) + 1024,
+            estimated_context_tokens: ((system_prompt_len(&req.prompt) + history_chars) / 3) + 1024,
         })
         .await?;
+
+    let mut written_files = Vec::new();
+    let mut resolved_workspace_dir = None;
+
+    if let Some(ref dir_str) = clean_ws_dir {
+        let extracted = extract_markdown_file_artifacts(&completion.content);
+        if !extracted.is_empty() {
+            let paths = state
+                .workspace_verifier
+                .materialize_artifacts(dir_str, &extracted)?;
+            if let Ok(canon) = std::path::Path::new(dir_str).canonicalize() {
+                resolved_workspace_dir = Some(canon.display().to_string());
+            } else {
+                resolved_workspace_dir = Some(dir_str.clone());
+            }
+            written_files = extracted
+                .into_iter()
+                .take(paths.len())
+                .map(|a| a.relative_path)
+                .collect();
+        }
+    }
 
     state.events.publish(SystemEvent::AgentCompleted {
         agent_slug: agent.slug,
@@ -176,6 +229,8 @@ pub async fn execute_chat(
         estimated_cost_usd: completion.estimated_cost_usd,
         latency_ms: completion.latency_ms,
         applied_skills,
+        resolved_workspace_dir,
+        written_files,
     }))
 }
 

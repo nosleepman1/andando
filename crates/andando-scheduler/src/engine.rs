@@ -91,6 +91,7 @@ impl SchedulerEngine {
             .llm_router
             .execute(&CompletionRequest {
                 system_prompt,
+                history: Vec::new(),
                 user_prompt: job.prompt_payload.clone(),
                 intent: agent.default_intent,
                 routing: RoutingPreference::Auto,

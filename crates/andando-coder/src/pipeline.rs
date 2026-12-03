@@ -82,6 +82,7 @@ impl EngineeringPipeline {
             .router
             .execute(&CompletionRequest {
                 system_prompt: arch_system,
+                history: Vec::new(),
                 user_prompt: arch_prompt,
                 intent: TaskIntent::ArchitecturePlan,
                 routing: RoutingPreference::Auto,
@@ -145,6 +146,8 @@ impl EngineeringPipeline {
             self_healed,
             total_cost_usd,
             total_tokens,
+            output_dir: None,
+            written_files: Vec::new(),
         })
     }
 
@@ -183,6 +186,7 @@ impl EngineeringPipeline {
             .router
             .execute(&CompletionRequest {
                 system_prompt: coder_system,
+                history: Vec::new(),
                 user_prompt: coder_prompt,
                 intent: TaskIntent::CodeImplementation,
                 routing: RoutingPreference::Auto,
@@ -246,6 +250,7 @@ impl EngineeringPipeline {
             .router
             .execute(&CompletionRequest {
                 system_prompt: reviewer_system,
+                history: Vec::new(),
                 user_prompt: review_prompt,
                 intent: TaskIntent::CodeImplementation,
                 routing: RoutingPreference::Auto,

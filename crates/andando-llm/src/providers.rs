@@ -1,3 +1,5 @@
+//! Concrete HTTP & SSE streaming adapters for DeepSeek, Google Gemini, and local Ollama.
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -7,12 +9,14 @@ use serde_json::{json, Value};
 
 use andando_core::{
     CompletionRequest, CompletionResponse, CoreError, CoreResult, LlmProviderPort, ModelProviderId,
-    ProviderHealth, RoutingPreference, SecretVaultPort, TaskIntent,
+    ProviderHealth, RoutingPreference, SecretVaultPort,
 };
 
 fn build_http_client() -> CoreResult<Client> {
     Client::builder()
-        .timeout(Duration::from_secs(90))
+        .connect_timeout(Duration::from_secs(20))
+        .tcp_keepalive(Duration::from_secs(30))
+        .timeout(Duration::from_secs(600))
         .build()
         .map_err(|e| CoreError::ProviderFailure {
             provider: "http".into(),
@@ -32,6 +36,119 @@ fn resolve_secret(vault: &Arc<dyn SecretVaultPort>, key: &str) -> Option<String>
         .filter(|s| !s.is_empty())
 }
 
+/// Parses either an OpenAI/DeepSeek SSE stream (`data: {...}\n\n`) or a standard JSON body.
+///
+/// Streaming prevents Cloudflare/proxy idle disconnects and body-read timeouts on large
+/// `deepseek-reasoner` (R1) and `deepseek-chat` (V3) code generation runs.
+pub fn parse_deepseek_payload_or_sse(
+    raw_body: &str,
+) -> CoreResult<(String, Option<String>, u32, u32)> {
+    let trimmed = raw_body.trim();
+    if trimmed.is_empty() {
+        return Err(CoreError::ProviderFailure {
+            provider: "deepseek".into(),
+            reason: "empty response body received from DeepSeek API".into(),
+        });
+    }
+
+    // Standard non-streaming JSON fallback (e.g. unit tests or proxies returning full JSON)
+    if trimmed.starts_with('{') {
+        let payload: Value =
+            serde_json::from_str(trimmed).map_err(|e| CoreError::ProviderFailure {
+                provider: "deepseek".into(),
+                reason: format!("invalid JSON payload: {e}"),
+            })?;
+        if let Some(err_msg) = payload["error"]["message"].as_str() {
+            return Err(CoreError::ProviderFailure {
+                provider: "deepseek".into(),
+                reason: err_msg.to_string(),
+            });
+        }
+        let content = payload["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let reasoning = payload["choices"][0]["message"]["reasoning_content"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let p_tok = payload["usage"]["prompt_tokens"].as_u64().unwrap_or(0) as u32;
+        let c_tok = payload["usage"]["completion_tokens"].as_u64().unwrap_or(0) as u32;
+        return Ok((content, reasoning, p_tok, c_tok));
+    }
+
+    // SSE (`data: ...`) stream reassembly
+    let mut content_buf = String::new();
+    let mut reasoning_buf = String::new();
+    let mut prompt_tokens: u32 = 0;
+    let mut completion_tokens: u32 = 0;
+    let mut saw_sse_frame = false;
+
+    for line in trimmed.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with(':') {
+            continue;
+        }
+        let Some(data_str) = line.strip_prefix("data:").map(str::trim) else {
+            continue;
+        };
+        if data_str == "[DONE]" {
+            saw_sse_frame = true;
+            break;
+        }
+
+        let frame: Value = match serde_json::from_str(data_str) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        saw_sse_frame = true;
+
+        if let Some(err_msg) = frame["error"]["message"].as_str() {
+            return Err(CoreError::ProviderFailure {
+                provider: "deepseek".into(),
+                reason: err_msg.to_string(),
+            });
+        }
+
+        let delta = &frame["choices"][0]["delta"];
+        if let Some(c) = delta["content"].as_str() {
+            content_buf.push_str(c);
+        }
+        if let Some(r) = delta["reasoning_content"].as_str() {
+            reasoning_buf.push_str(r);
+        }
+
+        if let Some(p) = frame["usage"]["prompt_tokens"].as_u64() {
+            prompt_tokens = p as u32;
+        }
+        if let Some(c) = frame["usage"]["completion_tokens"].as_u64() {
+            completion_tokens = c as u32;
+        }
+    }
+
+    if !saw_sse_frame {
+        let preview: String = trimmed.chars().take(200).collect();
+        return Err(CoreError::ProviderFailure {
+            provider: "deepseek".into(),
+            reason: format!("unexpected non-JSON/non-SSE response from DeepSeek: {preview}"),
+        });
+    }
+
+    if completion_tokens == 0 {
+        completion_tokens =
+            u32::try_from((content_buf.len() + reasoning_buf.len()) / 4 + 1).unwrap_or(1);
+    }
+
+    let reasoning_opt = if reasoning_buf.trim().is_empty() {
+        None
+    } else {
+        Some(reasoning_buf)
+    };
+
+    Ok((content_buf, reasoning_opt, prompt_tokens, completion_tokens))
+}
+
+/// DeepSeek V3 (`deepseek-chat`) & R1 (`deepseek-reasoner`) streaming adapter.
 pub struct DeepSeekProvider {
     vault: Arc<dyn SecretVaultPort>,
     base_url: String,
@@ -39,6 +156,7 @@ pub struct DeepSeekProvider {
 }
 
 impl DeepSeekProvider {
+    /// Creates a new [`DeepSeekProvider`].
     pub fn new(vault: Arc<dyn SecretVaultPort>, base_url: impl Into<String>) -> CoreResult<Self> {
         Ok(Self {
             vault,
@@ -57,9 +175,15 @@ impl DeepSeekProvider {
                 return model.clone();
             }
         }
-        match request.intent {
-            TaskIntent::ArchitecturePlan => "deepseek-reasoner".to_string(),
-            _ => "deepseek-chat".to_string(),
+        // Use fast V3 (`deepseek-chat`) by default for JSON-structured pipeline stages so
+        // native `json_object` mode is active and multi-stage builds complete 4x faster;
+        // R1 (`deepseek-reasoner`) remains available whenever pinned or for non-JSON architecture plans.
+        if !request.expect_json
+            && matches!(request.intent, andando_core::TaskIntent::ArchitecturePlan)
+        {
+            "deepseek-reasoner".to_string()
+        } else {
+            "deepseek-chat".to_string()
         }
     }
 }
@@ -82,13 +206,28 @@ impl LlmProviderPort for DeepSeekProvider {
         let is_reasoner = model.contains("reasoner");
         let started = Instant::now();
 
+        let mut messages = Vec::with_capacity(request.history.len() + 2);
+        messages.push(json!({ "role": "system", "content": request.system_prompt }));
+        for turn in &request.history {
+            let role = if turn.role == "assistant" {
+                "assistant"
+            } else {
+                "user"
+            };
+            if !turn.content.trim().is_empty() {
+                messages.push(json!({ "role": role, "content": turn.content }));
+            }
+        }
+        messages.push(json!({ "role": "user", "content": request.user_prompt }));
+
         let mut body = json!({
             "model": model,
-            "messages": [
-                { "role": "system", "content": request.system_prompt },
-                { "role": "user", "content": request.user_prompt }
-            ],
+            "messages": messages,
+            "stream": true,
+            "stream_options": { "include_usage": true },
+            "max_tokens": 8192
         });
+
         if !is_reasoner {
             body["temperature"] = json!(request.temperature);
             if request.expect_json {
@@ -96,16 +235,24 @@ impl LlmProviderPort for DeepSeekProvider {
             }
         }
 
-        let resp = self
+        let normalized_base = if self.base_url.ends_with("/chat/completions") {
+            self.base_url
+                .trim_end_matches("/chat/completions")
+                .to_string()
+        } else {
+            self.base_url.clone()
+        };
+
+        let mut resp = self
             .client
-            .post(format!("{}/chat/completions", self.base_url))
+            .post(format!("{normalized_base}/chat/completions"))
             .bearer_auth(api_key)
             .json(&body)
             .send()
             .await
             .map_err(|e| CoreError::ProviderFailure {
                 provider: "deepseek".into(),
-                reason: e.to_string(),
+                reason: format!("connection error: {e}"),
             })?;
 
         if !resp.status().is_success() {
@@ -117,20 +264,24 @@ impl LlmProviderPort for DeepSeekProvider {
             });
         }
 
-        let payload: Value = resp.json().await.map_err(|e| CoreError::ProviderFailure {
+        // Read chunk-by-chunk as SSE frames arrive so long generations never hit idle socket drops
+        let mut raw_bytes = Vec::with_capacity(8192);
+        while let Some(chunk) = resp.chunk().await.map_err(|e| CoreError::ProviderFailure {
             provider: "deepseek".into(),
-            reason: format!("invalid response JSON: {e}"),
-        })?;
+            reason: format!("stream read interrupted: {e}"),
+        })? {
+            raw_bytes.extend_from_slice(&chunk);
+        }
 
-        let content = payload["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
-        let reasoning_content = payload["choices"][0]["message"]["reasoning_content"]
-            .as_str()
-            .map(ToString::to_string);
-        let prompt_tokens = payload["usage"]["prompt_tokens"].as_u64().unwrap_or(0) as u32;
-        let completion_tokens = payload["usage"]["completion_tokens"].as_u64().unwrap_or(0) as u32;
+        let raw_text = String::from_utf8_lossy(&raw_bytes);
+        let (content, reasoning_content, mut prompt_tokens, completion_tokens) =
+            parse_deepseek_payload_or_sse(&raw_text)?;
+
+        if prompt_tokens == 0 {
+            prompt_tokens =
+                u32::try_from((request.system_prompt.len() + request.user_prompt.len()) / 4 + 1)
+                    .unwrap_or(100);
+        }
 
         let (in_rate, out_rate) = if is_reasoner {
             (0.55 / 1_000_000.0, 2.19 / 1_000_000.0)
@@ -159,7 +310,7 @@ impl LlmProviderPort for DeepSeekProvider {
             configured,
             reachable: configured,
             detail: if configured {
-                "API key configured (R1 + V3 ready)".into()
+                "API key configured (SSE streaming R1 + V3 ready)".into()
             } else {
                 "Missing DEEPSEEK_API_KEY".into()
             },
@@ -167,6 +318,7 @@ impl LlmProviderPort for DeepSeekProvider {
     }
 }
 
+/// Google Gemini 2.5 adapter for 1M+ token contexts and automatic circuit-breaker fallback.
 pub struct GeminiProvider {
     vault: Arc<dyn SecretVaultPort>,
     base_url: String,
@@ -174,6 +326,7 @@ pub struct GeminiProvider {
 }
 
 impl GeminiProvider {
+    /// Creates a new [`GeminiProvider`].
     pub fn new(vault: Arc<dyn SecretVaultPort>, base_url: impl Into<String>) -> CoreResult<Self> {
         Ok(Self {
             vault,
@@ -213,14 +366,30 @@ impl LlmProviderPort for GeminiProvider {
             generation_config["responseMimeType"] = json!("application/json");
         }
 
+        let mut contents = Vec::with_capacity(request.history.len() + 1);
+        for turn in &request.history {
+            let role = if turn.role == "assistant" {
+                "model"
+            } else {
+                "user"
+            };
+            if !turn.content.trim().is_empty() {
+                contents.push(json!({
+                    "role": role,
+                    "parts": [{ "text": turn.content }]
+                }));
+            }
+        }
+        contents.push(json!({
+            "role": "user",
+            "parts": [{ "text": request.user_prompt }]
+        }));
+
         let body = json!({
             "systemInstruction": {
                 "parts": [{ "text": request.system_prompt }]
             },
-            "contents": [{
-                "role": "user",
-                "parts": [{ "text": request.user_prompt }]
-            }],
+            "contents": contents,
             "generationConfig": generation_config,
         });
 
@@ -246,10 +415,15 @@ impl LlmProviderPort for GeminiProvider {
             });
         }
 
-        let payload: Value = resp.json().await.map_err(|e| CoreError::ProviderFailure {
+        let raw = resp.text().await.map_err(|e| CoreError::ProviderFailure {
             provider: "gemini".into(),
-            reason: format!("invalid response JSON: {e}"),
+            reason: format!("failed reading response body: {e}"),
         })?;
+        let payload: Value =
+            serde_json::from_str(&raw).map_err(|e| CoreError::ProviderFailure {
+                provider: "gemini".into(),
+                reason: format!("invalid response JSON: {e}"),
+            })?;
 
         let content = payload["candidates"][0]["content"]["parts"][0]["text"]
             .as_str()
@@ -291,6 +465,7 @@ impl LlmProviderPort for GeminiProvider {
     }
 }
 
+/// Local zero-cost Ollama adapter supporting offline execution and multi-turn history.
 pub struct OllamaProvider {
     vault: Arc<dyn SecretVaultPort>,
     default_base_url: String,
@@ -299,6 +474,7 @@ pub struct OllamaProvider {
 }
 
 impl OllamaProvider {
+    /// Creates a new [`OllamaProvider`].
     pub fn new(
         vault: Arc<dyn SecretVaultPort>,
         default_base_url: impl Into<String>,
@@ -336,13 +512,24 @@ impl LlmProviderPort for OllamaProvider {
         };
 
         let started = Instant::now();
+        let mut messages = Vec::with_capacity(request.history.len() + 2);
+        messages.push(json!({ "role": "system", "content": request.system_prompt }));
+        for turn in &request.history {
+            let role = if turn.role == "assistant" {
+                "assistant"
+            } else {
+                "user"
+            };
+            if !turn.content.trim().is_empty() {
+                messages.push(json!({ "role": role, "content": turn.content }));
+            }
+        }
+        messages.push(json!({ "role": "user", "content": request.user_prompt }));
+
         let mut body = json!({
             "model": model,
             "stream": false,
-            "messages": [
-                { "role": "system", "content": request.system_prompt },
-                { "role": "user", "content": request.user_prompt }
-            ],
+            "messages": messages,
             "options": { "temperature": request.temperature }
         });
         if request.expect_json {
@@ -369,10 +556,15 @@ impl LlmProviderPort for OllamaProvider {
             });
         }
 
-        let payload: Value = resp.json().await.map_err(|e| CoreError::ProviderFailure {
+        let raw = resp.text().await.map_err(|e| CoreError::ProviderFailure {
             provider: "ollama".into(),
-            reason: format!("invalid response JSON: {e}"),
+            reason: format!("failed reading response body: {e}"),
         })?;
+        let payload: Value =
+            serde_json::from_str(&raw).map_err(|e| CoreError::ProviderFailure {
+                provider: "ollama".into(),
+                reason: format!("invalid response JSON: {e}"),
+            })?;
 
         let content = payload["message"]["content"]
             .as_str()

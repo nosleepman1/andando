@@ -25,17 +25,44 @@ pub struct RunCoderPipelineDto {
     pub stack: FrameworkStack,
     /// Domain & feature specification to architect, implement, and security-review.
     pub feature_spec: String,
+    /// Optional target directory where generated artifacts are written immediately on disk.
+    #[serde(default)]
+    pub output_dir: Option<String>,
 }
 
-/// Runs the 3-stage `Architect -> Fullstack Coder -> Security Reviewer` pipeline.
+/// Runs the 3-stage `Architect -> Fullstack Coder -> Security Reviewer` pipeline and optionally writes files.
 pub async fn run_coder_pipeline(
     State(state): State<SharedState>,
     Json(input): Json<RunCoderPipelineDto>,
 ) -> ApiResult<EngineeringRunReport> {
-    let report = state
+    let mut report = state
         .coder_pipeline
         .run(input.stack, &input.feature_spec)
         .await?;
+
+    if let Some(dir_raw) = input
+        .output_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let target_path = PathBuf::from(dir_raw);
+        state
+            .workspace_verifier
+            .materialize_artifacts(&target_path, &report.artifacts)?;
+        report.output_dir = Some(
+            target_path
+                .canonicalize()
+                .unwrap_or(target_path)
+                .display()
+                .to_string(),
+        );
+        report.written_files = report
+            .artifacts
+            .iter()
+            .map(|a| a.relative_path.clone())
+            .collect();
+    }
 
     state.events.publish(SystemEvent::AgentCompleted {
         agent_slug: "fullstack-coder".into(),

@@ -9,6 +9,7 @@ interface CoderPipelineViewProps {
   readonly onRunPipeline: (input: {
     stack: FrameworkStack;
     feature_spec: string;
+    output_dir?: string;
   }) => Promise<EngineeringRunReport>;
   readonly onVerifyWorkspace: (input: {
     workspace_dir: string;
@@ -33,6 +34,7 @@ export function CoderPipelineView({
 }: CoderPipelineViewProps): React.ReactElement {
   const [stack, setStack] = useState<FrameworkStack>("nest_js");
   const [featureSpec, setFeatureSpec] = useState<string>("");
+  const [outputDir, setOutputDir] = useState<string>("./generated-projects/nestjs-aws");
   const [running, setRunning] = useState<boolean>(false);
   const [report, setReport] = useState<EngineeringRunReport | null>(null);
   const [activeFileIdx, setActiveFileIdx] = useState<number>(0);
@@ -51,8 +53,12 @@ export function CoderPipelineView({
       const res = await onRunPipeline({
         stack,
         feature_spec: featureSpec.trim(),
+        output_dir: outputDir.trim() || undefined,
       });
       setReport(res);
+      if (res.output_dir) {
+        setWorkspaceDir(res.output_dir);
+      }
       setActiveFileIdx(0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Pipeline execution failed");
@@ -93,19 +99,30 @@ export function CoderPipelineView({
           </p>
         </div>
 
-        <label className="andando-field">
-          <span>Target Framework Stack</span>
-          <select
-            value={stack}
-            onChange={(e) => setStack(e.target.value as FrameworkStack)}
-          >
-            {STACK_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="andando-grid-2">
+          <label className="andando-field">
+            <span>Target Framework Stack</span>
+            <select
+              value={stack}
+              onChange={(e) => setStack(e.target.value as FrameworkStack)}
+            >
+              {STACK_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="andando-field">
+            <span>Output Project Folder on Disk</span>
+            <input
+              value={outputDir}
+              onChange={(e) => setOutputDir(e.target.value)}
+              placeholder="e.g. ./generated-projects/nestjs-aws"
+            />
+          </label>
+        </div>
 
         <label className="andando-field">
           <span>Feature &amp; Domain Specification</span>
@@ -180,6 +197,15 @@ export function CoderPipelineView({
               </button>
             ))}
           </div>
+
+          {report.written_files && report.written_files.length > 0 && (
+            <div className="andando-files-created">
+              <strong>
+                ✓ {report.written_files.length} file(s) written on disk in{" "}
+                <code>{report.output_dir}</code>
+              </strong>
+            </div>
+          )}
 
           {selectedArtifact && (
             <pre className="andando-output">{selectedArtifact.content}</pre>

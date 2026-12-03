@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type {
   AgentProfile,
   ChatExecuteRequest,
   ChatExecuteResponse,
+  ChatTurn,
   SkillDefinition,
 } from "../types";
 
@@ -12,25 +13,69 @@ interface AgentStudioViewProps {
   readonly onExecute: (req: ChatExecuteRequest) => Promise<ChatExecuteResponse>;
 }
 
+interface ConversationItem {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly content: string;
+  readonly meta?: {
+    readonly model: string;
+    readonly latencyMs: number;
+    readonly costUsd: number;
+    readonly tokens: number;
+    readonly reasoning: string | null;
+    readonly workspaceDir: string | null;
+    readonly writtenFiles: readonly string[];
+  };
+}
+
 export function AgentStudioView({
   agents,
   skills,
   onExecute,
 }: AgentStudioViewProps): React.ReactElement {
   const [selectedAgent, setSelectedAgent] = useState<string>(
-    agents[0]?.slug ?? "fullstack-coder"
+    agents.find((a) => a.slug === "fullstack-coder")?.slug ??
+      agents[0]?.slug ??
+      "fullstack-coder"
   );
   const [selectedSkills, setSelectedSkills] = useState<readonly string[]>([
     "clean-architecture",
-    "clean-code-tdd",
+    "nestjs-patterns",
   ]);
+  const [showSkillsDrawer, setShowSkillsDrawer] = useState<boolean>(false);
   const [routingMode, setRoutingMode] =
-    useState<ChatExecuteRequest["routing_mode"]>("auto");
+    useState<ChatExecuteRequest["routing_mode"]>("deepseek_v3");
+  const [workspaceDir, setWorkspaceDir] = useState<string>(
+    "./generated-projects/app"
+  );
   const [expectJson, setExpectJson] = useState<boolean>(false);
+
+  const [messages, setMessages] = useState<readonly ConversationItem[]>([]);
   const [prompt, setPrompt] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
-  const [result, setResult] = useState<ChatExecuteResponse | null>(null);
+  const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (
+      typeof bottomRef.current?.scrollIntoView === "function"
+    ) {
+      bottomRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, loading]);
+
+  useEffect(() => {
+    if (!loading) {
+      setElapsedSec(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
 
   const toggleSkill = (slug: string): void => {
     setSelectedSkills((prev) =>
@@ -38,20 +83,52 @@ export function AgentStudioView({
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (!prompt.trim()) return;
+  const dispatchPrompt = async (): Promise<void> => {
+    const trimmed = prompt.trim();
+    if (!trimmed || loading) return;
+
+    const historyPayload: ChatTurn[] = messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    const userMsg: ConversationItem = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: trimmed,
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setPrompt("");
     setLoading(true);
     setError(null);
+
     try {
       const response = await onExecute({
         agent_slug: selectedAgent,
         extra_skill_slugs: selectedSkills,
-        prompt: prompt.trim(),
+        history: historyPayload,
+        prompt: trimmed,
         routing_mode: routingMode,
         expect_json: expectJson,
+        workspace_dir: workspaceDir.trim() || undefined,
       });
-      setResult(response);
+
+      const assistantMsg: ConversationItem = {
+        id: `a-${Date.now()}`,
+        role: "assistant",
+        content: response.content,
+        meta: {
+          model: response.model,
+          latencyMs: response.latency_ms,
+          costUsd: response.estimated_cost_usd,
+          tokens: response.prompt_tokens + response.completion_tokens,
+          reasoning: response.reasoning_content,
+          workspaceDir: response.resolved_workspace_dir ?? null,
+          writtenFiles: response.written_files ?? [],
+        },
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Agent execution failed");
     } finally {
@@ -59,10 +136,22 @@ export function AgentStudioView({
     }
   };
 
+  const handleSubmit = (e: React.FormEvent): void => {
+    e.preventDefault();
+    void dispatchPrompt();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void dispatchPrompt();
+    }
+  };
+
   return (
-    <div className="andando-stack">
-      <form className="andando-card andando-stack" onSubmit={handleSubmit}>
-        <div className="andando-grid-2">
+    <div className="andando-chat-layout">
+      <div className="andando-card andando-chat-toolbar">
+        <div className="andando-grid-3">
           <label className="andando-field">
             <span>Specialized Agent</span>
             <select
@@ -71,31 +160,72 @@ export function AgentStudioView({
             >
               {agents.map((a) => (
                 <option key={a.slug} value={a.slug}>
-                  {a.name} — {a.role}
+                  {a.name}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="andando-field">
-            <span>Model Router &amp; Guidance</span>
+            <span>Model Engine</span>
             <select
               value={routingMode}
               onChange={(e) =>
                 setRoutingMode(e.target.value as ChatExecuteRequest["routing_mode"])
               }
             >
-              <option value="auto">Smart Auto (DeepSeek + Gemini + Ollama)</option>
-              <option value="deepseek_r1">DeepSeek R1 (Architecture Reasoner)</option>
-              <option value="deepseek_v3">DeepSeek V3 (Clean Code &amp; Writing)</option>
+              <option value="deepseek_v3">DeepSeek V3 (Fast Code &amp; Pipelines)</option>
+              <option value="deepseek_r1">DeepSeek R1 (Deep Architect Reasoner)</option>
+              <option value="auto">Smart Auto Router</option>
               <option value="gemini">Gemini 2.5 (1M+ Context)</option>
               <option value="ollama">Ollama Local ($0 Offline)</option>
             </select>
           </label>
+
+          <label className="andando-field">
+            <span>Target Disk Folder (Auto-creates files)</span>
+            <input
+              value={workspaceDir}
+              onChange={(e) => setWorkspaceDir(e.target.value)}
+              placeholder="e.g. ./generated-projects/nestjs-aws"
+            />
+          </label>
         </div>
 
-        <div>
-          <span className="andando-label">Active ECC Skills Injection</span>
+        <div className="andando-row-between">
+          <div className="andando-row-gap">
+            <button
+              type="button"
+              className="andando-btn andando-btn-sm"
+              onClick={() => setShowSkillsDrawer((prev) => !prev)}
+            >
+              ECC Skills ({selectedSkills.length}) {showSkillsDrawer ? "▲" : "▼"}
+            </button>
+            <label className="andando-checkbox">
+              <input
+                type="checkbox"
+                checked={expectJson}
+                onChange={(e) => setExpectJson(e.target.checked)}
+              />
+              <span>Strict JSON Mode</span>
+            </label>
+          </div>
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              className="andando-btn andando-btn-sm"
+              onClick={() => {
+                setMessages([]);
+                setError(null);
+              }}
+            >
+              New Conversation
+            </button>
+          )}
+        </div>
+
+        {showSkillsDrawer && (
           <div className="andando-chip-group">
             {skills.map((skill) => {
               const active = selectedSkills.includes(skill.slug);
@@ -111,64 +241,102 @@ export function AgentStudioView({
               );
             })}
           </div>
-        </div>
+        )}
+      </div>
 
-        <label className="andando-field">
-          <span>Mission Prompt (Code, Architecture, Prospecting, Content, or VPS Check)</span>
-          <textarea
-            rows={5}
-            placeholder="Ex: Design a NestJS Clean Architecture billing module with immutable DTOs and e2e tests, or draft a LinkedIn post on Rust AI agents..."
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-        </label>
-
-        <div className="andando-row-between">
-          <label className="andando-checkbox">
-            <input
-              type="checkbox"
-              checked={expectJson}
-              onChange={(e) => setExpectJson(e.target.checked)}
-            />
-            <span>Enforce strict JSON Schema Guardrail (auto-repair up to 3x)</span>
-          </label>
-
-          <button
-            type="submit"
-            disabled={loading || !prompt.trim()}
-            className="andando-btn andando-btn-primary"
-          >
-            {loading ? "Executing..." : "Run Guided Agent"}
-          </button>
-        </div>
-      </form>
-
-      {error && (
-        <div role="alert" className="andando-alert andando-alert-red">
-          {error}
-        </div>
-      )}
-
-      {result && (
-        <section className="andando-card andando-stack">
-          <div className="andando-row-between">
-            <strong>
-              Output via {result.model} ({result.latency_ms} ms)
-            </strong>
-            <span className="andando-badge andando-badge-green">
-              ${result.estimated_cost_usd.toFixed(5)} •{" "}
-              {result.prompt_tokens + result.completion_tokens} tokens
-            </span>
+      <div className="andando-chat-thread" role="log" aria-live="polite">
+        {messages.length === 0 ? (
+          <div className="andando-card andando-subtle">
+            <strong>Ready to build on disk.</strong> Ask for a complete architecture or CI/CD
+            pipeline (for example:{" "}
+            <em>
+              &ldquo;Crée un pipeline complet GitHub Actions + Dockerfile + Terraform ECS pour une
+              app NestJS sur AWS&rdquo;
+            </em>
+            ). Every generated file is automatically written into{" "}
+            <code>{workspaceDir || "./generated-projects/app"}</code>, and you can reply right at
+            the bottom without scrolling back up.
           </div>
-          {result.reasoning_content && (
-            <details className="andando-reasoning">
-              <summary>DeepSeek R1 Architectural Reasoning Trace</summary>
-              <pre>{result.reasoning_content}</pre>
-            </details>
-          )}
-          <pre className="andando-output">{result.content}</pre>
-        </section>
-      )}
+        ) : (
+          messages.map((msg) => (
+            <article
+              key={msg.id}
+              className={`andando-chat-bubble ${
+                msg.role === "user"
+                  ? "andando-chat-bubble-user"
+                  : "andando-chat-bubble-assistant"
+              }`}
+            >
+              <div className="andando-row-between">
+                <strong>{msg.role === "user" ? "You" : `Andando (${msg.meta?.model})`}</strong>
+                {msg.meta && (
+                  <span className="andando-badge andando-badge-green">
+                    {(msg.meta.latencyMs / 1000).toFixed(1)}s • ${msg.meta.costUsd.toFixed(5)} •{" "}
+                    {msg.meta.tokens} tok
+                  </span>
+                )}
+              </div>
+
+              {msg.meta?.writtenFiles && msg.meta.writtenFiles.length > 0 && (
+                <div className="andando-files-created">
+                  <strong>
+                    ✓ {msg.meta.writtenFiles.length} file(s) created on disk in{" "}
+                    <code>{msg.meta.workspaceDir}</code>:
+                  </strong>
+                  <ul>
+                    {msg.meta.writtenFiles.map((f) => (
+                      <li key={f}>
+                        <code>{f}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {msg.meta?.reasoning && (
+                <details className="andando-reasoning">
+                  <summary>DeepSeek R1 Architectural Reasoning Trace</summary>
+                  <pre>{msg.meta.reasoning}</pre>
+                </details>
+              )}
+
+              <pre className="andando-output">{msg.content}</pre>
+            </article>
+          ))
+        )}
+
+        {loading && (
+          <div className="andando-card andando-subtle">
+            Streaming response from model... ({elapsedSec}s elapsed)
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="andando-alert andando-alert-red">
+            {error}
+          </div>
+        )}
+
+        <div ref={bottomRef} />
+      </div>
+
+      <form className="andando-chat-composer" onSubmit={handleSubmit}>
+        <textarea
+          rows={2}
+          aria-label="Reply to Andando"
+          placeholder="Reply or ask Andando to create/update files... (Enter to send, Shift+Enter for new line)"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+        <button
+          type="submit"
+          disabled={loading || !prompt.trim()}
+          className="andando-btn andando-btn-primary"
+        >
+          {loading ? `Working (${elapsedSec}s)...` : "Send ↵"}
+        </button>
+      </form>
     </div>
   );
 }

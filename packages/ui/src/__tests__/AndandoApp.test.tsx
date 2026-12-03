@@ -70,6 +70,9 @@ describe("@andando/ui shared cockpit", () => {
     expect(
       screen.getByText("Guarded VPS SSH Operator (Pure-Rust russh)")
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agent Studio" }));
+    expect(screen.getByLabelText("Reply to Andando")).toBeInTheDocument();
   });
 
   it("renders accessible deterministic QR pairing SVG", () => {

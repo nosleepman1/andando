@@ -86,7 +86,12 @@ impl GeneratedArtifact {
         language: impl Into<String>,
         content: impl Into<String>,
     ) -> CoreResult<Self> {
-        let normalized = relative_path.into().trim().replace('\\', "/");
+        let raw_path = relative_path.into();
+        let normalized = raw_path
+            .trim()
+            .replace('\\', "/")
+            .trim_start_matches("./")
+            .to_string();
         if normalized.is_empty()
             || normalized.starts_with('/')
             || normalized.contains(':')
@@ -164,4 +169,10 @@ pub struct EngineeringRunReport {
     pub total_cost_usd: f64,
     /// Cumulative prompt + completion tokens across all pipeline stages.
     pub total_tokens: u32,
+    /// Canonical target directory where files were written on disk, if enabled.
+    #[serde(default)]
+    pub output_dir: Option<String>,
+    /// Relative paths of files materialized on disk during this run.
+    #[serde(default)]
+    pub written_files: Vec<String>,
 }

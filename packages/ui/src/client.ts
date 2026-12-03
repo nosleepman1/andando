@@ -200,6 +200,7 @@ export class AndandoApiClient {
   public runCoderPipeline(input: {
     readonly stack: FrameworkStack;
     readonly feature_spec: string;
+    readonly output_dir?: string;
   }): Promise<EngineeringRunReport> {
     return this.request<EngineeringRunReport>("/api/v1/coder/pipeline", {
       method: "POST",

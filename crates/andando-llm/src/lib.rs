@@ -29,7 +29,9 @@ pub mod providers;
 pub mod router;
 
 pub use guardrail::{build_guided_system_prompt, build_json_repair_prompt, extract_clean_json};
-pub use providers::{DeepSeekProvider, GeminiProvider, OllamaProvider};
+pub use providers::{
+    parse_deepseek_payload_or_sse, DeepSeekProvider, GeminiProvider, OllamaProvider,
+};
 pub use router::MultiModelRouter;
 
 #[cfg(test)]
@@ -128,6 +130,7 @@ mod tests {
     fn base_request(intent: TaskIntent, expect_json: bool) -> CompletionRequest {
         CompletionRequest {
             system_prompt: "You are Andando.".into(),
+            history: Vec::new(),
             user_prompt: "Generate output".into(),
             intent,
             routing: RoutingPreference::Auto,
@@ -135,6 +138,22 @@ mod tests {
             temperature: 0.1,
             estimated_context_tokens: 1_500,
         }
+    }
+
+    #[test]
+    fn parses_deepseek_sse_stream_with_reasoning_and_content_deltas() {
+        let sse = concat!(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Step 1: AWS ECS. \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"ok\\\": \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"true}\"}}],\"usage\":{\"prompt_tokens\":42,\"completion_tokens\":18}}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let (content, reasoning, p_tok, c_tok) =
+            parse_deepseek_payload_or_sse(sse).expect("parse sse");
+        assert_eq!(content, "{\"ok\": true}");
+        assert_eq!(reasoning.as_deref(), Some("Step 1: AWS ECS. "));
+        assert_eq!(p_tok, 42);
+        assert_eq!(c_tok, 18);
     }
 
     #[test]

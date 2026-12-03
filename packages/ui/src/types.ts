@@ -121,12 +121,19 @@ export interface PairingExchangeResponse {
   readonly device: PairedDevice;
 }
 
+export interface ChatTurn {
+  readonly role: "user" | "assistant";
+  readonly content: string;
+}
+
 export interface ChatExecuteRequest {
   readonly agent_slug: string;
   readonly extra_skill_slugs: readonly string[];
+  readonly history?: readonly ChatTurn[];
   readonly prompt: string;
   readonly routing_mode: "auto" | "deepseek_r1" | "deepseek_v3" | "gemini" | "ollama";
   readonly expect_json: boolean;
+  readonly workspace_dir?: string;
 }
 
 export interface ChatExecuteResponse {
@@ -139,6 +146,8 @@ export interface ChatExecuteResponse {
   readonly estimated_cost_usd: number;
   readonly latency_ms: number;
   readonly applied_skills: readonly string[];
+  readonly resolved_workspace_dir?: string | null;
+  readonly written_files?: readonly string[];
 }
 
 export type FrameworkStack =
@@ -190,6 +199,8 @@ export interface EngineeringRunReport {
   readonly self_healed: boolean;
   readonly total_cost_usd: number;
   readonly total_tokens: number;
+  readonly output_dir?: string | null;
+  readonly written_files?: readonly string[];
 }
 
 export interface VerificationReport {

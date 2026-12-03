@@ -171,7 +171,8 @@ async fn phase2_coder_pipeline_vps_ssh_and_github_pr_routes_succeed_end_to_end()
 
     let app = build_router(Arc::clone(&state));
 
-    // 1. Run 3-stage Laravel Clean Architecture Coder Pipeline over HTTP
+    // 1. Run 3-stage Laravel Clean Architecture Coder Pipeline over HTTP WITH real disk output_dir
+    let out_folder = temp_dir.join("generated-laravel");
     let coder_resp = app
         .clone()
         .oneshot(
@@ -182,7 +183,8 @@ async fn phase2_coder_pipeline_vps_ssh_and_github_pr_routes_succeed_end_to_end()
                 .body(Body::from(
                     json!({
                         "stack": "laravel",
-                        "feature_spec": "Create immutable invoice domain action"
+                        "feature_spec": "Create immutable invoice domain action",
+                        "output_dir": out_folder.to_string_lossy()
                     })
                     .to_string(),
                 ))
@@ -196,6 +198,13 @@ async fn phase2_coder_pipeline_vps_ssh_and_github_pr_routes_succeed_end_to_end()
         .expect("bytes");
     let coder_json: Value = serde_json::from_slice(&coder_bytes).expect("json");
     assert_eq!(coder_json["data"]["review"]["score"], 98);
+    assert_eq!(
+        coder_json["data"]["written_files"][0],
+        "app/Domain/Invoicing/Actions/CreateInvoiceAction.php"
+    );
+    assert!(out_folder
+        .join("app/Domain/Invoicing/Actions/CreateInvoiceAction.php")
+        .is_file());
 
     // 2. Run VPS SSH GreenAuto Playbook & Orange Service Restart Approval Lifecycle
     let pb_resp = app

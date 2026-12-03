@@ -1,4 +1,4 @@
-//! Sandboxed workspace file materializer and shell-free build/test command runner.
+//! Sandboxed workspace file materializer, Markdown file extractor, and shell-free build runner.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -7,18 +7,114 @@ use tokio::process::Command;
 
 use andando_core::{CoreError, CoreResult};
 
-use crate::models::{GeneratedArtifact, VerificationReport};
+use crate::models::{ArchitectureLayer, GeneratedArtifact, VerificationReport};
 use crate::stack::FrameworkStack;
 
 const MAX_OUTPUT_CHARS: usize = 4_000;
+
+/// Extracts validated [`GeneratedArtifact`] files from fenced Markdown blocks tagged with a path.
+///
+/// Supported fence header conventions emitted by LLMs:
+/// - ```` ```filepath:src/main.ts ````
+/// - ```` ```yaml filepath:.github/workflows/deploy-aws.yml ````
+/// - ```` ```ts title="src/app.module.ts" ````
+///
+/// Invalid or unsafe relative paths (such as `../`) are silently rejected via [`GeneratedArtifact::new`].
+///
+/// # Example
+///
+/// ```rust
+/// use andando_coder::extract_markdown_file_artifacts;
+///
+/// let md = "Here is your workflow:\n```yaml filepath:.github/workflows/aws.yml\nname: AWS\n```\n";
+/// let files = extract_markdown_file_artifacts(md);
+/// assert_eq!(files.len(), 1);
+/// assert_eq!(files[0].relative_path, ".github/workflows/aws.yml");
+/// ```
+#[must_use]
+pub fn extract_markdown_file_artifacts(markdown: &str) -> Vec<GeneratedArtifact> {
+    let mut artifacts = Vec::new();
+    let mut lines = markdown.lines().peekable();
+
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim();
+        let Some(fence_header) = trimmed.strip_prefix("```") else {
+            continue;
+        };
+
+        let header = fence_header.trim();
+        let maybe_path_and_lang = parse_fence_file_header(header);
+
+        let mut content_lines = Vec::new();
+        for body_line in lines.by_ref() {
+            if body_line.trim() == "```" {
+                break;
+            }
+            content_lines.push(body_line);
+        }
+
+        if let Some((lang, rel_path)) = maybe_path_and_lang {
+            let content = content_lines.join("\n");
+            let inferred_layer = infer_layer_from_path(&rel_path);
+            if let Ok(validated) = GeneratedArtifact::new(rel_path, inferred_layer, lang, content) {
+                artifacts.push(validated);
+            }
+        }
+    }
+
+    artifacts
+}
+
+fn parse_fence_file_header(header: &str) -> Option<(String, String)> {
+    if header.is_empty() {
+        return None;
+    }
+    if let Some(rest) = header.strip_prefix("filepath:") {
+        let path = rest.split_whitespace().next()?.trim_matches('"');
+        let ext = path.rsplit('.').next().unwrap_or("text");
+        return Some((ext.to_string(), path.to_string()));
+    }
+
+    let mut lang = "text".to_string();
+    for (idx, token) in header.split_whitespace().enumerate() {
+        if idx == 0 && !token.contains(':') && !token.contains('=') && !token.contains('/') {
+            lang = token.to_string();
+            continue;
+        }
+        if let Some(p) = token.strip_prefix("filepath:") {
+            return Some((lang, p.trim_matches('"').trim_matches('\'').to_string()));
+        }
+        if let Some(p) = token.strip_prefix("title=") {
+            return Some((lang, p.trim_matches('"').trim_matches('\'').to_string()));
+        }
+        if (token.contains('/') || token.starts_with('.')) && !token.starts_with("http") {
+            return Some((lang, token.trim_matches('"').trim_matches('\'').to_string()));
+        }
+    }
+    None
+}
+
+fn infer_layer_from_path(path: &str) -> ArchitectureLayer {
+    let lower = path.to_lowercase();
+    if lower.contains("test") || lower.contains("spec") {
+        ArchitectureLayer::Tests
+    } else if lower.contains("domain") || lower.contains("entities") {
+        ArchitectureLayer::Domain
+    } else if lower.contains("application") || lower.contains("usecase") || lower.contains("action")
+    {
+        ArchitectureLayer::Application
+    } else {
+        ArchitectureLayer::Infrastructure
+    }
+}
 
 /// Executes curated framework verification suites inside a canonicalized local directory.
 ///
 /// ## Security Guarantees
 /// - **Zero Shell Interpolation**: Commands execute via `tokio::process::Command::new(program).args(args)`
 ///   using compile-time constants from [`FrameworkStack::verify_command`].
-/// - **Path Containment**: [`WorkspaceVerifier::materialize_artifacts`] verifies that every
-///   validated [`GeneratedArtifact`] resolves strictly inside the canonical workspace root.
+/// - **Path Containment**: [`WorkspaceVerifier::materialize_artifacts`] creates `workspace_dir` if
+///   needed and verifies that every [`GeneratedArtifact`] resolves strictly inside the canonical root.
 /// - **Bounded Runtime**: Child processes are configured with `kill_on_drop(true)` and bounded by
 ///   an explicit timeout.
 pub struct WorkspaceVerifier {
@@ -38,17 +134,24 @@ impl WorkspaceVerifier {
         Self { timeout }
     }
 
-    /// Safely writes validated [`GeneratedArtifact`] files under `workspace_dir`.
+    /// Creates `workspace_dir` if absent and safely writes validated [`GeneratedArtifact`] files.
     ///
     /// # Errors
-    /// Returns [`CoreError::Validation`] if `workspace_dir` does not exist or if any resolved path
-    /// escapes the canonical workspace directory.
+    /// Returns [`CoreError`] if directory creation fails or if any resolved path escapes the
+    /// canonical workspace boundary.
     pub fn materialize_artifacts(
         &self,
         workspace_dir: impl AsRef<Path>,
         artifacts: &[GeneratedArtifact],
     ) -> CoreResult<Vec<PathBuf>> {
-        let canonical_root = workspace_root_canonical(workspace_dir.as_ref())?;
+        let dir_ref = workspace_dir.as_ref();
+        std::fs::create_dir_all(dir_ref).map_err(|e| {
+            CoreError::StorageFailure(format!(
+                "failed creating output directory '{}': {e}",
+                dir_ref.display()
+            ))
+        })?;
+        let canonical_root = workspace_root_canonical(dir_ref)?;
         let mut written = Vec::with_capacity(artifacts.len());
 
         for artifact in artifacts {
@@ -80,10 +183,6 @@ impl WorkspaceVerifier {
     }
 
     /// Runs the stack's canonical test/build command inside `workspace_dir`.
-    ///
-    /// # Errors
-    /// Returns [`CoreError::Validation`] if `workspace_dir` is invalid, or
-    /// [`CoreError::StorageFailure`] if the toolchain binary is not installed or times out.
     pub async fn verify_stack(
         &self,
         workspace_dir: impl AsRef<Path>,

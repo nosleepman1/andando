@@ -51,9 +51,19 @@ pub enum RoutingPreference {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatTurn {
+    /// Message role (`"user"` or `"assistant"`).
+    pub role: String,
+    /// Message text content.
+    pub content: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompletionRequest {
     pub system_prompt: String,
+    #[serde(default)]
+    pub history: Vec<ChatTurn>,
     pub user_prompt: String,
     pub intent: TaskIntent,
     pub routing: RoutingPreference,
