@@ -4,8 +4,10 @@ import { AgentStudioView } from "./components/AgentStudioView";
 import { ApprovalsView } from "./components/ApprovalsView";
 import { CockpitView } from "./components/CockpitView";
 import { CoderPipelineView } from "./components/CoderPipelineView";
+import { ContentLinkedInView } from "./components/ContentLinkedInView";
 import { CronsView } from "./components/CronsView";
 import { DevOpsView } from "./components/DevOpsView";
+import { GrowthLeadsView } from "./components/GrowthLeadsView";
 import { SkillsView } from "./components/SkillsView";
 import { VaultPairingView } from "./components/VaultPairingView";
 import type {
@@ -23,6 +25,8 @@ type NavTab =
   | "studio"
   | "coder"
   | "devops"
+  | "growth"
+  | "content"
   | "approvals"
   | "crons"
   | "skills"
@@ -103,6 +107,8 @@ export function AndandoApp({
     { id: "studio", label: "Agent Studio" },
     { id: "coder", label: "Polyglot Coder" },
     { id: "devops", label: "DevOps (VPS & GitHub)" },
+    { id: "growth", label: "Growth & Leads" },
+    { id: "content", label: "Content & LinkedIn" },
     { id: "approvals", label: `Approvals (${approvals.filter((a) => a.status === "pending").length})` },
     { id: "crons", label: "Crons" },
     { id: "skills", label: "ECC Skills" },
@@ -228,6 +234,31 @@ export function AndandoApp({
               const queued = await client.proposeGitHubPr(input);
               await refreshAll();
               return queued;
+            }}
+          />
+        )}
+
+        {tab === "growth" && (
+          <GrowthLeadsView
+            onAuditWebsites={async (input) => {
+              const res = await client.auditClientWebsites(input);
+              await refreshAll();
+              return res;
+            }}
+            onMatchJobs={async (input) => {
+              const res = await client.matchJobFeed(input);
+              await refreshAll();
+              return res;
+            }}
+          />
+        )}
+
+        {tab === "content" && (
+          <ContentLinkedInView
+            onGenerateEditorial={async (input) => {
+              const res = await client.generateEditorialBundle(input);
+              await refreshAll();
+              return res;
             }}
           />
         )}

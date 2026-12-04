@@ -73,6 +73,16 @@ describe("@andando/ui shared cockpit", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Agent Studio" }));
     expect(screen.getByLabelText("Reply to Andando")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Growth & Leads" }));
+    expect(
+      screen.getByText("Client Website Redesign Scanner")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Content & LinkedIn" }));
+    expect(
+      screen.getByText(/Technical Blog Article & LinkedIn Studio/i)
+    ).toBeInTheDocument();
   });
 
   it("renders accessible deterministic QR pairing SVG", () => {
