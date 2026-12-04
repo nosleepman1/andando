@@ -12,6 +12,7 @@
 pub mod auth;
 pub mod envelope;
 pub mod phase2_routes;
+pub mod phase3_routes;
 pub mod routes;
 pub mod state;
 
@@ -69,6 +70,19 @@ pub fn build_router(state: SharedState) -> Router {
         .route(
             "/api/v1/devops/github/pr/:id/execute",
             post(phase2_routes::execute_approved_github_pr),
+        )
+        .route(
+            "/api/v1/growth/websites/audit",
+            post(phase3_routes::audit_websites),
+        )
+        .route("/api/v1/growth/jobs/match", post(phase3_routes::match_jobs))
+        .route(
+            "/api/v1/content/editorial/generate",
+            post(phase3_routes::generate_editorial),
+        )
+        .route(
+            "/api/v1/content/linkedin/:approval_id/publish",
+            post(phase3_routes::publish_linkedin),
         )
         .route(
             "/api/v1/crons",
