@@ -51,13 +51,19 @@ andando/
 ├── crates/
 │   ├── andando-core/                 # Pure Clean Architecture domain, entities, traits & 3-tier safety
 │   ├── andando-db/                   # SQLite persistence + AES-256-GCM encrypted secret vault
-│   ├── andando-llm/                  # DeepSeek / Gemini / Ollama router, JSON guardrails & CostGuard
+│   ├── andando-llm/                  # DeepSeek SSE / Gemini / Ollama router, JSON guardrails & CostGuard
 │   ├── andando-skills/               # Live SKILL.md & AGENT.md parser, registry & quality pipeline
 │   ├── andando-coder/                # 3-stage polyglot Clean Archi coder, reviewer & sandboxed verifier
 │   ├── andando-devops/               # Pure-Rust russh VPS SSH operator & GitHub repo/PR/CI connector
+│   ├── andando-growth/               # Parallel website redesign lead scanner & RSS career job matcher
+│   ├── andando-content/              # News -> Markdown blog writer & guarded LinkedIn UGC publisher
 │   ├── andando-scheduler/            # 24/7 Cron scheduler & Human-in-the-Loop approval queue
 │   ├── andando-notifier/             # HTML SMTP email reporter & realtime broadcast event bus
 │   └── andando-api/                  # Axum REST + WebSocket server & QR device pairing auth
+├── deploy/
+│   └── Caddyfile                     # Automatic HTTPS reverse-proxy template for 24/7 VPS
+├── Dockerfile                        # Hardened multi-stage Debian-slim build (~25 MB runtime)
+├── docker-compose.yml                # One-command 24/7 VPS deployment with persistent encrypted volume
 ├── packages/
 │   └── ui/                           # @andando/ui shared React 19 + TypeScript + Tailwind library
 └── apps/
@@ -117,13 +123,24 @@ pnpm ui:test
 pnpm ui:typecheck
 ```
 
+### 5. Deploy 24/7 on a VPS (Docker + Smartphone Pairing)
+
+```bash
+cp .env.example .env
+# Generate strong 32-byte secrets for ANDANDO_MASTER_KEY and ANDANDO_JWT_SECRET
+docker compose up -d --build
+
+# Issue a 5-minute smartphone pairing code
+docker exec andando-daemon andando pair
+```
+
 ---
 
 ## Multi-Phase Roadmap
 
 - [x] **Phase 1 — Hybrid Core Foundation**: Clean Architecture domain, SQLite + `AES-256-GCM` vault, DeepSeek/Gemini/Ollama router with JSON guardrails & `CostGuard`, ECC `SKILL.md` registry, Cron scheduler with Green/Orange/Red approval gates, HTML SMTP email reports, `Axum` REST/WS API with QR pairing, shared `@andando/ui`, Mobile PWA, and Tauri v2 Desktop app.
 - [x] **Phase 2 — Full-Stack Clean Architecture Coder & DevOps**: Multi-stage *Architect → TDD Coder → Security Reviewer* execution engine with self-healing & sandboxed build verification (`Laravel`, `NestJS`, `AdonisJS`, `Spring Boot`, `Rust Axum`), pure-Rust `russh` VPS SSH operator, GitHub PR/CI automation, and comprehensive `rustdoc` + executable doctests.
-- [ ] **Phase 3 — Autonomous Growth, Career & Content**: Parallel prospect website auditor (TLS/speed/SEO/mobile redesign scoring + tailored outreach), job/freelance feed matcher, and cron-driven tech news → blog article & LinkedIn studio.
+- [x] **Phase 3 — Autonomous Growth, Career, Editorial Studio & VPS Kit**: SSRF-safe parallel prospect website redesign auditor (`/100` scoring + tailored outreach), RSS career/freelance stack matcher, cron-ready Tech News → Markdown blog article & guarded LinkedIn `/v2/ugcPosts` publisher, plus hardened multi-stage VPS Docker deployment.
 
 See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md) for full specifications.
 
