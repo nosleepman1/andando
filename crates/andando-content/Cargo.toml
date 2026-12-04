@@ -1,0 +1,28 @@
+[package]
+name = "andando-content"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "News-driven technical blog Markdown generator and guarded LinkedIn UGC publisher for Andando"
+
+[lints]
+workspace = true
+
+[dependencies]
+andando-core.workspace = true
+andando-growth = { path = "../andando-growth" }
+andando-llm.workspace = true
+andando-skills.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+andando-db.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+uuid.workspace = true
