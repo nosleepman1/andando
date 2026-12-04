@@ -1,0 +1,12 @@
+# Replace andando.yourdomain.com with your VPS subdomain (or Tailscale MagicDNS hostname)
+andando.yourdomain.com {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+    }
+
+    reverse_proxy 127.0.0.1:4747
+}

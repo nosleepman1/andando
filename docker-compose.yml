@@ -1,0 +1,27 @@
+services:
+  andando:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: andando-daemon
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      ANDANDO_HOST: "0.0.0.0"
+      ANDANDO_PORT: "4747"
+      ANDANDO_MODE: "remote_vps"
+      ANDANDO_DATA_DIR: "/var/lib/andando/data"
+    ports:
+      - "127.0.0.1:4747:4747"
+    volumes:
+      - andando_data:/var/lib/andando/data
+      - ./skills:/opt/andando/skills
+      - ./agents:/opt/andando/agents
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  andando_data:
