@@ -29,6 +29,7 @@ apps/andando-desktop/src-tauri/target/
 .andando/
 andando-data/
 /generated-projects/
+/generated-content/
 
 # OS & IDE
 .DS_Store

@@ -112,7 +112,26 @@ Pour toute tâche d'ingénierie logicielle :
 - **`crates/andando-devops`** : Opérateur SSHv2 pur Rust (`russh` + `ring`, zéro dépendance C OpenSSL) déchiffrant les clés en mémoire vive avec playbooks de diagnostic `GreenAuto` et interception des commandes chaînées/destructrices vers la file d'approbation, plus connecteur GitHub REST v3 (dashboard repo, CI Actions, propositions de Pull Requests soumises à validation 1-clic).
 - **Documentation Open Source & `rustdoc`** : Documentation complète au niveau crates/modules/traits avec doc-tests exécutables (`cargo test --doc`), `CONTRIBUTING.md`, `SECURITY.md` et vérification stricte `RUSTDOCFLAGS="-D warnings"` dans GitHub Actions CI.
 
-### Phase 3 — Croissance Commerciale, Veille Carrière & Studio Éditorial
-- **Moteur d'Audit de Sites Clients** : crawler asynchrone léger analysant une liste d'entreprises ciblées (TTFB, validité SSL, viewport mobile, balises meta/OpenGraph, stack obsolète détectée), calculant un *Score d'Opportunité de Refonte (0-100)* et préparant le dossier commercial + email personnalisé dans la file Orange, avec synthèse envoyée par Email chaque matin.
-- **Veille Offres & Missions Freelance** : agrégation de flux d'offres, matching sémantique avec votre profil/stack (Laravel, NestJS, Adonis, Spring Boot, Rust) et génération de pitchs adaptés.
-- **Studio News -> Articles & LinkedIn** : crons matinaux transformant les meilleures actualités tech/IA en brouillons d'articles techniques et carrousels/posts LinkedIn prêts à valider depuis votre téléphone.
+### Phase 3 — Croissance Commerciale, Veille Carrière & Studio Éditorial (Livrée)
+- **`crates/andando-growth`** :
+  - **Scanner Parallèle de Sites Clients (`WebsiteRedesignAuditor`)** : analyse concurrente protégée contre le SSRF (`validate_public_http_url` bloquant les réseaux privés/loopback en production), extraction déterministe des signaux HTML/SEO/Mobile/HTTPS/TTFB, calcul d'un *Score d'Opportunité de Refonte (`/100`)*, rédaction d'emails d'approche consultatifs mis en file `OrangeApproval` et envoi de tableaux de synthèse par Email HTML.
+  - **Veille Offres & Missions (`CareerOpportunityMatcher`)** : parseur RSS 2.0 / Atom rapide, scoring d'affinité avec votre stack polyglotte (*Laravel, NestJS, AdonisJS, Spring Boot, Rust, Clean Architecture*) et préparation des candidatures sur mesure en file d'approbation 1-clic.
+- **`crates/andando-content`** :
+  - **Studio News → Blog & LinkedIn (`NewsToEditorialStudio`)** : agrégation de flux Tech/IA, synthèse JSON encadrée générant un article de blog Markdown écrit sur disque (`./generated-content/articles/YYYY-MM-DD-slug.md`) et un post LinkedIn mis en file `OrangeApproval`.
+  - **Connecteur LinkedIn UGC (`LinkedInPublisher`)** : publication officielle sur `/v2/ugcPosts` strictement conditionnée à `ApprovalStatus::Approved` avec jetons chiffrés dans le coffre-fort `AES-256-GCM`.
+
+---
+
+## 7. Déploiement 24/7 sur VPS (Docker + HTTPS / Tailscale)
+
+Le kit de production fourni à la racine (`Dockerfile`, `docker-compose.yml`, `deploy/Caddyfile`) permet de déployer le démon en quelques secondes avec une empreinte RAM minimale :
+
+```bash
+cp .env.example .env
+# Renseignez ANDANDO_MASTER_KEY et ANDANDO_JWT_SECRET avec des secrets forts (openssl rand -hex 32)
+docker compose up -d --build
+```
+
+Une fois en ligne derrière Caddy (HTTPS automatique) ou Tailscale :
+1. Générez un code d'appairage à usage unique (`andando pair` ou onglet **Vault & QR**).
+2. Connectez votre **PWA Mobile** ou basculez votre **App Desktop Tauri v2** sur `24/7 VPS`.
