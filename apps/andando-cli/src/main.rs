@@ -55,6 +55,26 @@ enum Commands {
     },
     /// Fetch GitHub repository stats, open PRs, and latest CI runs.
     Github { owner: String, repo: String },
+    /// Audit target company websites for redesign opportunities and queue outreach.
+    AuditSites {
+        #[arg(required = true)]
+        urls: Vec<String>,
+    },
+    /// Scan an RSS/Atom job feed and match against your polyglot stack.
+    Jobs {
+        feed_url: String,
+        #[arg(short, long, default_value_t = 35)]
+        min_score: u8,
+    },
+    /// Generate a Markdown blog article on disk and queue a LinkedIn post from news or a topic.
+    Editorial {
+        #[arg(short, long, default_value = "")]
+        topic: String,
+        #[arg(short, long, default_value = "./generated-content/articles")]
+        output_dir: String,
+        #[arg(long)]
+        feeds: Vec<String>,
+    },
 }
 
 #[tokio::main]
@@ -171,6 +191,63 @@ async fn main() -> Result<()> {
                 &format!("{base}/api/v1/devops/github/{owner}/{repo}/summary"),
                 &cli.token,
                 None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::AuditSites { urls } => {
+            let body = json!({
+                "urls": urls,
+                "queue_outreach_approvals": true,
+                "send_email_digest": false
+            });
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/growth/websites/audit"),
+                &cli.token,
+                Some(body),
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::Jobs {
+            feed_url,
+            min_score,
+        } => {
+            let body = json!({
+                "feed_url": feed_url,
+                "keywords": [],
+                "min_score": min_score,
+                "queue_applications": true
+            });
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/growth/jobs/match"),
+                &cli.token,
+                Some(body),
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::Editorial {
+            topic,
+            output_dir,
+            feeds,
+        } => {
+            let body = json!({
+                "feed_urls": feeds,
+                "custom_topic": topic,
+                "output_dir": output_dir,
+                "send_email_digest": false
+            });
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/content/editorial/generate"),
+                &cli.token,
+                Some(body),
             )
             .await?;
             println!("{}", serde_json::to_string_pretty(&data)?);
