@@ -137,6 +137,8 @@ mod tests {
             ollama_base_url: "http://127.0.0.1:11434".into(),
             ollama_default_model: "qwen2.5-coder:7b".into(),
             github_api_base_url: "https://api.github.com".into(),
+            linkedin_api_base_url: "https://api.linkedin.com".into(),
+            allow_loopback_targets: false,
         };
         AppState::bootstrap(&cfg).expect("bootstrap state")
     }

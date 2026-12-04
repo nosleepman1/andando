@@ -12,9 +12,11 @@ workspace = true
 
 [dependencies]
 andando-coder.workspace = true
+andando-content.workspace = true
 andando-core.workspace = true
 andando-db.workspace = true
 andando-devops.workspace = true
+andando-growth.workspace = true
 andando-llm.workspace = true
 andando-notifier.workspace = true
 andando-scheduler.workspace = true

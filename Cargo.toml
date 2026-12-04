@@ -64,6 +64,8 @@ andando-llm = { path = "crates/andando-llm" }
 andando-skills = { path = "crates/andando-skills" }
 andando-coder = { path = "crates/andando-coder" }
 andando-devops = { path = "crates/andando-devops" }
+andando-growth = { path = "crates/andando-growth" }
+andando-content = { path = "crates/andando-content" }
 andando-scheduler = { path = "crates/andando-scheduler" }
 andando-notifier = { path = "crates/andando-notifier" }
 andando-api = { path = "crates/andando-api" }

@@ -4,9 +4,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use andando_coder::{EngineeringPipeline, WorkspaceVerifier};
+use andando_content::{LinkedInPublisher, NewsToEditorialStudio};
 use andando_core::{CoreResult, SafetyPolicy, ServerMode};
 use andando_db::SqliteStore;
 use andando_devops::{GitHubConnector, RusshTransport, SshTransportPort, VpsSshOperator};
+use andando_growth::{CareerOpportunityMatcher, WebsiteRedesignAuditor};
 use andando_llm::{DeepSeekProvider, GeminiProvider, MultiModelRouter, OllamaProvider};
 use andando_notifier::{RealtimeEventBus, SmtpEmailNotifier};
 use andando_scheduler::SchedulerEngine;
@@ -45,6 +47,10 @@ pub struct AppConfig {
     pub ollama_default_model: String,
     /// Base URL for GitHub REST v3 API (`https://api.github.com`).
     pub github_api_base_url: String,
+    /// Base URL for LinkedIn UGC REST API (`https://api.linkedin.com`).
+    pub linkedin_api_base_url: String,
+    /// Permits `127.0.0.1` targets in Growth/Content HTTP scanners during automated tests (`false` in prod).
+    pub allow_loopback_targets: bool,
 }
 
 impl AppConfig {
@@ -94,6 +100,9 @@ impl AppConfig {
                 .unwrap_or_else(|_| "qwen2.5-coder:7b".into()),
             github_api_base_url: std::env::var("GITHUB_API_BASE_URL")
                 .unwrap_or_else(|_| "https://api.github.com".into()),
+            linkedin_api_base_url: std::env::var("LINKEDIN_API_BASE_URL")
+                .unwrap_or_else(|_| "https://api.linkedin.com".into()),
+            allow_loopback_targets: false,
         }
     }
 }
@@ -118,6 +127,14 @@ pub struct AppState {
     pub vps_operator: Arc<VpsSshOperator>,
     /// Phase 2 GitHub repository, CI, and Pull Request connector.
     pub github: Arc<GitHubConnector>,
+    /// Phase 3 concurrent client website redesign scanner.
+    pub growth_auditor: Arc<WebsiteRedesignAuditor>,
+    /// Phase 3 RSS/Atom career & freelance opportunity matcher.
+    pub career_matcher: Arc<CareerOpportunityMatcher>,
+    /// Phase 3 Tech/AI news -> blog Markdown & LinkedIn draft studio.
+    pub content_studio: Arc<NewsToEditorialStudio>,
+    /// Phase 3 guarded LinkedIn `/v2/ugcPosts` publisher.
+    pub linkedin_publisher: Arc<LinkedInPublisher>,
     /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
     /// Broadcast channel feeding live WebSocket clients.
@@ -180,11 +197,39 @@ impl AppState {
         ));
         let github = Arc::new(GitHubConnector::new(
             vault_port.clone(),
-            approval_port,
+            approval_port.clone(),
             &config.github_api_base_url,
         )?);
 
-        let mailer = Arc::new(SmtpEmailNotifier::new(vault_port));
+        let mailer_impl = Arc::new(SmtpEmailNotifier::new(vault_port.clone()));
+        let mailer: Arc<dyn andando_core::EmailNotifierPort> = mailer_impl;
+
+        let growth_auditor = Arc::new(WebsiteRedesignAuditor::with_loopback_policy(
+            skills.clone(),
+            router.clone(),
+            approval_port.clone(),
+            mailer.clone(),
+            config.allow_loopback_targets,
+        )?);
+        let career_matcher = Arc::new(CareerOpportunityMatcher::with_loopback_policy(
+            skills.clone(),
+            router.clone(),
+            approval_port.clone(),
+            config.allow_loopback_targets,
+        )?);
+        let content_studio = Arc::new(NewsToEditorialStudio::with_loopback_policy(
+            skills.clone(),
+            router.clone(),
+            approval_port.clone(),
+            mailer.clone(),
+            config.allow_loopback_targets,
+        )?);
+        let linkedin_publisher = Arc::new(LinkedInPublisher::new(
+            vault_port,
+            approval_port,
+            &config.linkedin_api_base_url,
+        )?);
+
         let scheduler = Arc::new(SchedulerEngine::new(
             store.clone(),
             store.clone(),
@@ -207,6 +252,10 @@ impl AppState {
             workspace_verifier,
             vps_operator,
             github,
+            growth_auditor,
+            career_matcher,
+            content_studio,
+            linkedin_publisher,
             scheduler,
             events: RealtimeEventBus::default(),
             pairing,

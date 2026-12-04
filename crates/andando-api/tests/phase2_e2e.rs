@@ -153,6 +153,8 @@ async fn phase2_coder_pipeline_vps_ssh_and_github_pr_routes_succeed_end_to_end()
         ollama_base_url: ollama_url,
         ollama_default_model: "qwen2.5-coder:7b".into(),
         github_api_base_url: gh_url,
+        linkedin_api_base_url: "https://api.linkedin.com".into(),
+        allow_loopback_targets: false,
     };
 
     let state = AppState::bootstrap_with_ssh(&cfg, Arc::new(E2eMockSsh)).expect("bootstrap phase2");
