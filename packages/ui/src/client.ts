@@ -6,19 +6,23 @@ import type {
   ChatExecuteRequest,
   ChatExecuteResponse,
   CronJobSpec,
+  EditorialBundle,
   EngineeringRunReport,
   FrameworkStack,
   GitHubRepoDashboard,
   MaskedSecret,
+  MatchedJobOpportunity,
   PairedDevice,
   PairingExchangeResponse,
   PairingInitResponse,
+  PublishLinkedInOutcome,
   SkillDefinition,
   SystemHealthSnapshot,
   UsageSummary,
   VerificationReport,
   VpsCommandOutcome,
   VpsPlaybook,
+  WebsiteRedesignReport,
 } from "./types";
 
 export interface EndpointConfig {
@@ -253,5 +257,55 @@ export class AndandoApiClient {
       method: "POST",
       body: JSON.stringify(input),
     });
+  }
+
+  public auditClientWebsites(input: {
+    readonly urls: readonly string[];
+    readonly queue_outreach_approvals: boolean;
+    readonly send_email_digest: boolean;
+  }): Promise<readonly WebsiteRedesignReport[]> {
+    return this.request<readonly WebsiteRedesignReport[]>(
+      "/api/v1/growth/websites/audit",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    );
+  }
+
+  public matchJobFeed(input: {
+    readonly feed_url: string;
+    readonly keywords: readonly string[];
+    readonly min_score: number;
+    readonly queue_applications: boolean;
+  }): Promise<readonly MatchedJobOpportunity[]> {
+    return this.request<readonly MatchedJobOpportunity[]>(
+      "/api/v1/growth/jobs/match",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    );
+  }
+
+  public generateEditorialBundle(input: {
+    readonly feed_urls: readonly string[];
+    readonly custom_topic: string;
+    readonly output_dir?: string;
+    readonly send_email_digest: boolean;
+  }): Promise<EditorialBundle> {
+    return this.request<EditorialBundle>("/api/v1/content/editorial/generate", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public publishApprovedLinkedInPost(
+    approvalId: string
+  ): Promise<PublishLinkedInOutcome> {
+    return this.request<PublishLinkedInOutcome>(
+      `/api/v1/content/linkedin/${encodeURIComponent(approvalId)}/publish`,
+      { method: "POST" }
+    );
   }
 }

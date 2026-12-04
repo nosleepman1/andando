@@ -260,3 +260,57 @@ export interface GitHubRepoDashboard {
   readonly open_prs: readonly GitHubPullRequestSummary[];
   readonly recent_runs: readonly GitHubWorkflowRunSummary[];
 }
+
+export interface WebsiteTechnicalSignals {
+  readonly url: string;
+  readonly uses_https: boolean;
+  readonly http_status: number;
+  readonly response_time_ms: number;
+  readonly has_mobile_viewport: boolean;
+  readonly title: string | null;
+  readonly has_meta_description: boolean;
+  readonly has_h1: boolean;
+  readonly has_open_graph: boolean;
+  readonly legacy_markers: readonly string[];
+}
+
+export interface WebsiteRedesignReport {
+  readonly url: string;
+  readonly opportunity_score: number;
+  readonly findings: readonly string[];
+  readonly signals: WebsiteTechnicalSignals;
+  readonly outreach_draft: string;
+  readonly queued_approval_id: string | null;
+  readonly audited_at: string;
+}
+
+export interface JobListingItem {
+  readonly title: string;
+  readonly link: string;
+  readonly summary: string;
+  readonly published_at: string | null;
+}
+
+export interface MatchedJobOpportunity {
+  readonly listing: JobListingItem;
+  readonly match_score: number;
+  readonly matched_keywords: readonly string[];
+  readonly tailored_pitch: string;
+  readonly queued_approval_id: string | null;
+}
+
+export interface EditorialBundle {
+  readonly topic_summary: string;
+  readonly article_title: string;
+  readonly article_slug: string;
+  readonly article_markdown: string;
+  readonly saved_article_path: string | null;
+  readonly linkedin_post: string;
+  readonly queued_linkedin_approval_id: string;
+  readonly generated_at: string;
+}
+
+export interface PublishLinkedInOutcome {
+  readonly post_urn: string;
+  readonly published_at: string;
+}
