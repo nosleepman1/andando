@@ -5,7 +5,12 @@ interface ApprovalsViewProps {
   readonly approvals: readonly ApprovalRequest[];
   readonly onDecide: (
     id: string,
-    decision: { approve: boolean; note?: string; double_confirmed?: boolean }
+    decision: {
+      approve: boolean;
+      note?: string;
+      double_confirmed?: boolean;
+      auto_execute?: boolean;
+    }
   ) => Promise<void>;
 }
 
@@ -24,6 +29,7 @@ export function ApprovalsView({
         approve,
         note: notes[item.id],
         double_confirmed: Boolean(doubleChecks[item.id]),
+        auto_execute: approve,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Decision failed");
@@ -79,6 +85,12 @@ export function ApprovalsView({
               </div>
 
               <pre className="andando-output">{item.payload_preview}</pre>
+
+              {item.decision_note && (
+                <div className="andando-subtle">
+                  <strong>Receipt / Note:</strong> {item.decision_note}
+                </div>
+              )}
 
               {isPending && (
                 <div className="andando-stack">

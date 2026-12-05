@@ -134,6 +134,7 @@ export interface ChatExecuteRequest {
   readonly routing_mode: "auto" | "deepseek_r1" | "deepseek_v3" | "gemini" | "ollama";
   readonly expect_json: boolean;
   readonly workspace_dir?: string;
+  readonly stream_id?: string;
 }
 
 export interface ChatExecuteResponse {
@@ -313,4 +314,26 @@ export interface EditorialBundle {
 export interface PublishLinkedInOutcome {
   readonly post_urn: string;
   readonly published_at: string;
+}
+
+export type MemoryCategory =
+  | "profile_cv"
+  | "brand_voice"
+  | "architecture_decision"
+  | "prospect_ledger"
+  | "document_chunk"
+  | "general_note";
+
+export interface MemoryEntry {
+  readonly id: string;
+  readonly category: MemoryCategory;
+  readonly title: string;
+  readonly content: string;
+  readonly tags: readonly string[];
+  readonly created_at: string;
+}
+
+export interface MemorySearchHit {
+  readonly entry: MemoryEntry;
+  readonly score: number;
 }

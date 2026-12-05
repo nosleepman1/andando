@@ -10,6 +10,7 @@ import type {
 interface AgentStudioViewProps {
   readonly agents: readonly AgentProfile[];
   readonly skills: readonly SkillDefinition[];
+  readonly wsEndpointUrl?: string;
   readonly onExecute: (req: ChatExecuteRequest) => Promise<ChatExecuteResponse>;
 }
 
@@ -31,6 +32,7 @@ interface ConversationItem {
 export function AgentStudioView({
   agents,
   skills,
+  wsEndpointUrl,
   onExecute,
 }: AgentStudioViewProps): React.ReactElement {
   const [selectedAgent, setSelectedAgent] = useState<string>(
@@ -54,9 +56,49 @@ export function AgentStudioView({
   const [prompt, setPrompt] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
+  const [liveStreamText, setLiveStreamText] = useState<string>("");
+  const [liveReasoningText, setLiveReasoningText] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
+  const activeStreamIdRef = useRef<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!wsEndpointUrl || typeof WebSocket === "undefined") return;
+    let socket: WebSocket | null = null;
+    try {
+      socket = new WebSocket(wsEndpointUrl);
+      socket.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.data)) as {
+            event?: string;
+            stream_id?: string;
+            delta?: string;
+            is_reasoning?: boolean;
+          };
+          if (
+            parsed.event === "agent_token_delta" &&
+            parsed.stream_id &&
+            parsed.stream_id === activeStreamIdRef.current &&
+            parsed.delta
+          ) {
+            if (parsed.is_reasoning) {
+              setLiveReasoningText((prev) => prev + parsed.delta);
+            } else {
+              setLiveStreamText((prev) => prev + parsed.delta);
+            }
+          }
+        } catch {
+          // Ignore non-JSON frames
+        }
+      };
+    } catch {
+      // Offline or test environment without live WS server
+    }
+    return () => {
+      socket?.close();
+    };
+  }, [wsEndpointUrl]);
 
   useEffect(() => {
     if (
@@ -98,6 +140,10 @@ export function AgentStudioView({
       content: trimmed,
     };
 
+    const streamId = `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    activeStreamIdRef.current = streamId;
+    setLiveStreamText("");
+    setLiveReasoningText("");
     setMessages((prev) => [...prev, userMsg]);
     setPrompt("");
     setLoading(true);
@@ -112,6 +158,7 @@ export function AgentStudioView({
         routing_mode: routingMode,
         expect_json: expectJson,
         workspace_dir: workspaceDir.trim() || undefined,
+        stream_id: streamId,
       });
 
       const assistantMsg: ConversationItem = {
@@ -132,6 +179,9 @@ export function AgentStudioView({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Agent execution failed");
     } finally {
+      activeStreamIdRef.current = null;
+      setLiveStreamText("");
+      setLiveReasoningText("");
       setLoading(false);
     }
   };
@@ -306,9 +356,18 @@ export function AgentStudioView({
         )}
 
         {loading && (
-          <div className="andando-card andando-subtle">
-            Streaming response from model... ({elapsedSec}s elapsed)
-          </div>
+          <article className="andando-chat-bubble andando-chat-bubble-assistant">
+            <div className="andando-subtle">
+              Streaming live from model... ({elapsedSec}s elapsed)
+            </div>
+            {liveReasoningText && (
+              <details open className="andando-reasoning">
+                <summary>Live Reasoning Stream</summary>
+                <pre>{liveReasoningText}</pre>
+              </details>
+            )}
+            {liveStreamText && <pre className="andando-output">{liveStreamText}</pre>}
+          </article>
         )}
 
         {error && (

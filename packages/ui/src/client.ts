@@ -12,6 +12,9 @@ import type {
   GitHubRepoDashboard,
   MaskedSecret,
   MatchedJobOpportunity,
+  MemoryCategory,
+  MemoryEntry,
+  MemorySearchHit,
   PairedDevice,
   PairingExchangeResponse,
   PairingInitResponse,
@@ -144,6 +147,7 @@ export class AndandoApiClient {
       readonly approve: boolean;
       readonly note?: string;
       readonly double_confirmed?: boolean;
+      readonly auto_execute?: boolean;
     }
   ): Promise<ApprovalRequest> {
     return this.request<ApprovalRequest>(
@@ -307,5 +311,51 @@ export class AndandoApiClient {
       `/api/v1/content/linkedin/${encodeURIComponent(approvalId)}/publish`,
       { method: "POST" }
     );
+  }
+
+  public listMemories(): Promise<readonly MemoryEntry[]> {
+    return this.request<readonly MemoryEntry[]>("/api/v1/memory");
+  }
+
+  public createMemory(input: {
+    readonly category: MemoryCategory;
+    readonly title: string;
+    readonly content: string;
+    readonly tags: readonly string[];
+  }): Promise<MemoryEntry> {
+    return this.request<MemoryEntry>("/api/v1/memory", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public deleteMemory(id: string): Promise<{ readonly deleted: boolean }> {
+    return this.request<{ readonly deleted: boolean }>(
+      `/api/v1/memory/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+  }
+
+  public searchMemories(query: string): Promise<readonly MemorySearchHit[]> {
+    return this.request<readonly MemorySearchHit[]>(
+      `/api/v1/memory/search?q=${encodeURIComponent(query)}`
+    );
+  }
+
+  public ingestMemoryFolder(
+    dirPath: string
+  ): Promise<{ readonly chunks_indexed: number }> {
+    return this.request<{ readonly chunks_indexed: number }>(
+      "/api/v1/memory/ingest",
+      {
+        method: "POST",
+        body: JSON.stringify({ directory_path: dirPath }),
+      }
+    );
+  }
+
+  public wsUrl(): string {
+    const wsBase = this.config.baseUrl.replace(/^http/, "ws");
+    return `${wsBase}/api/v1/ws`;
   }
 }

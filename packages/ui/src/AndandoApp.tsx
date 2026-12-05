@@ -8,6 +8,7 @@ import { ContentLinkedInView } from "./components/ContentLinkedInView";
 import { CronsView } from "./components/CronsView";
 import { DevOpsView } from "./components/DevOpsView";
 import { GrowthLeadsView } from "./components/GrowthLeadsView";
+import { MemoryKnowledgeView } from "./components/MemoryKnowledgeView";
 import { SkillsView } from "./components/SkillsView";
 import { VaultPairingView } from "./components/VaultPairingView";
 import type {
@@ -15,6 +16,7 @@ import type {
   ApprovalRequest,
   CronJobSpec,
   MaskedSecret,
+  MemoryEntry,
   PairedDevice,
   SkillDefinition,
   SystemHealthSnapshot,
@@ -27,6 +29,7 @@ type NavTab =
   | "devops"
   | "growth"
   | "content"
+  | "memory"
   | "approvals"
   | "crons"
   | "skills"
@@ -58,6 +61,7 @@ export function AndandoApp({
   const [agents, setAgents] = useState<readonly AgentProfile[]>([]);
   const [crons, setCrons] = useState<readonly CronJobSpec[]>([]);
   const [approvals, setApprovals] = useState<readonly ApprovalRequest[]>([]);
+  const [memories, setMemories] = useState<readonly MemoryEntry[]>([]);
   const [secrets, setSecrets] = useState<readonly MaskedSecret[]>([]);
   const [devices, setDevices] = useState<readonly PairedDevice[]>([]);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -73,12 +77,13 @@ export function AndandoApp({
 
     try {
       setSyncError(null);
-      const [h, sk, ag, cr, ap, sec, dev] = await Promise.all([
+      const [h, sk, ag, cr, ap, mem, sec, dev] = await Promise.all([
         api.getHealth(),
         api.listSkills(),
         api.listAgents(),
         api.listCrons(),
         api.listApprovals(),
+        api.listMemories(),
         api.listSecrets(),
         api.listDevices(),
       ]);
@@ -87,6 +92,7 @@ export function AndandoApp({
       setAgents(ag);
       setCrons(cr);
       setApprovals(ap);
+      setMemories(mem);
       setSecrets(sec);
       setDevices(dev);
     } catch (err) {
@@ -109,6 +115,7 @@ export function AndandoApp({
     { id: "devops", label: "DevOps (VPS & GitHub)" },
     { id: "growth", label: "Growth & Leads" },
     { id: "content", label: "Content & LinkedIn" },
+    { id: "memory", label: "Memory & RAG" },
     { id: "approvals", label: `Approvals (${approvals.filter((a) => a.status === "pending").length})` },
     { id: "crons", label: "Crons" },
     { id: "skills", label: "ECC Skills" },
@@ -198,6 +205,7 @@ export function AndandoApp({
           <AgentStudioView
             agents={agents}
             skills={skills}
+            wsEndpointUrl={client.wsUrl()}
             onExecute={async (req) => {
               const res = await client.executeAgentChat(req);
               await refreshAll();
@@ -257,6 +265,27 @@ export function AndandoApp({
           <ContentLinkedInView
             onGenerateEditorial={async (input) => {
               const res = await client.generateEditorialBundle(input);
+              await refreshAll();
+              return res;
+            }}
+          />
+        )}
+
+        {tab === "memory" && (
+          <MemoryKnowledgeView
+            memories={memories}
+            onCreateMemory={async (input) => {
+              const saved = await client.createMemory(input);
+              await refreshAll();
+              return saved;
+            }}
+            onDeleteMemory={async (id) => {
+              await client.deleteMemory(id);
+              await refreshAll();
+            }}
+            onSearchMemory={(query) => client.searchMemories(query)}
+            onIngestFolder={async (dirPath) => {
+              const res = await client.ingestMemoryFolder(dirPath);
               await refreshAll();
               return res;
             }}
