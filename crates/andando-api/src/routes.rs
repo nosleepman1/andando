@@ -100,6 +100,9 @@ pub struct ChatExecuteDto {
     /// Optional target directory where fenced `filepath:...` blocks are written on disk.
     #[serde(default)]
     pub workspace_dir: Option<String>,
+    /// Optional client correlation ID enabling real-time WebSocket token streaming (`AgentTokenDelta`).
+    #[serde(default)]
+    pub stream_id: Option<String>,
 }
 
 fn default_auto_mode() -> String {
@@ -135,12 +138,24 @@ pub async fn execute_chat(
         .skills
         .compose_agent_prompt(&req.agent_slug, &req.extra_skill_slugs)?;
 
+    if let Ok(Some(rag_block)) = state.memory.build_rag_context(&req.prompt, 4).await {
+        system_prompt.push_str(&rag_block);
+    }
+
     let clean_ws_dir = req
         .workspace_dir
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
+
+    if let Some(ref dir_str) = clean_ws_dir {
+        if let Some(repo_ctx) =
+            crate::phase4_routes::inspect_existing_workspace_context(std::path::Path::new(dir_str))
+        {
+            system_prompt.push_str(&repo_ctx);
+        }
+    }
 
     if clean_ws_dir.is_some() && !req.expect_json {
         system_prompt.push_str(
@@ -188,6 +203,7 @@ pub async fn execute_chat(
             expect_json: req.expect_json,
             temperature: 0.2,
             estimated_context_tokens: ((system_prompt_len(&req.prompt) + history_chars) / 3) + 1024,
+            stream_id: req.stream_id,
         })
         .await?;
 
@@ -311,6 +327,9 @@ pub struct ApprovalDecisionDto {
     pub note: Option<String>,
     #[serde(default)]
     pub double_confirmed: bool,
+    /// When `true` on approval, immediately dispatches the underlying GitHub PR, LinkedIn post, or SSH command.
+    #[serde(default)]
+    pub auto_execute: bool,
 }
 
 pub async fn decide_approval(
@@ -323,12 +342,27 @@ pub async fn decide_approval(
         .get_approval(&id)?
         .ok_or_else(|| CoreError::NotFound(format!("approval '{id}' not found")))?;
 
-    let next = if input.approve {
+    let mut next = if input.approve {
         current.approve(input.note, input.double_confirmed)?
     } else {
         current.reject(input.note)?
     };
     state.store.save_approval(&next)?;
+
+    if input.approve && input.auto_execute {
+        let receipt = dispatch_approved_action(&state, &id, next.action_kind).await;
+        if let Some(extra) = receipt {
+            let combined_note = match next.decision_note.as_deref().map(str::trim) {
+                Some(existing) if !existing.is_empty() => format!("{existing} | {extra}"),
+                _ => extra,
+            };
+            next = ApprovalRequest {
+                decision_note: Some(combined_note),
+                ..next
+            };
+            state.store.save_approval(&next)?;
+        }
+    }
 
     state.events.publish(SystemEvent::ApprovalDecided {
         approval_id: next.id.clone(),
@@ -337,6 +371,57 @@ pub async fn decide_approval(
     });
 
     Ok(ApiEnvelope::ok(next))
+}
+
+async fn dispatch_approved_action(
+    state: &SharedState,
+    approval_id: &str,
+    action_kind: ActionKind,
+) -> Option<String> {
+    match action_kind {
+        ActionKind::OpenGitHubPr => match state
+            .github
+            .execute_approved_pull_request(approval_id)
+            .await
+        {
+            Ok(pr) => Some(format!(
+                "[Auto-executed] Opened GitHub PR #{}: {}",
+                pr.number, pr.html_url
+            )),
+            Err(err) => Some(format!(
+                "[Standby] Approved; auto-execution deferred ({err})"
+            )),
+        },
+        ActionKind::PublishLinkedIn => match state
+            .linkedin_publisher
+            .publish_approved_post(approval_id)
+            .await
+        {
+            Ok(out) => Some(format!(
+                "[Auto-executed] Published LinkedIn post ({})",
+                out.post_urn
+            )),
+            Err(err) => Some(format!(
+                "[Standby] Approved; auto-execution deferred ({err})"
+            )),
+        },
+        ActionKind::SshRestartService | ActionKind::SshSystemMutation => {
+            match state
+                .vps_operator
+                .execute_approved_command(approval_id)
+                .await
+            {
+                Ok(andando_devops::VpsCommandOutcome::ExecutedAuto { exit_code, .. }) => Some(
+                    format!("[Auto-executed] Remote SSH command exited with code {exit_code}"),
+                ),
+                Ok(_) => Some("[Auto-executed] Remote SSH command dispatched".to_string()),
+                Err(err) => Some(format!(
+                    "[Standby] Approved; auto-execution deferred ({err})"
+                )),
+            }
+        }
+        _ => None,
+    }
 }
 
 #[derive(Debug, Deserialize)]

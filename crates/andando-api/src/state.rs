@@ -10,7 +10,8 @@ use andando_db::SqliteStore;
 use andando_devops::{GitHubConnector, RusshTransport, SshTransportPort, VpsSshOperator};
 use andando_growth::{CareerOpportunityMatcher, WebsiteRedesignAuditor};
 use andando_llm::{DeepSeekProvider, GeminiProvider, MultiModelRouter, OllamaProvider};
-use andando_notifier::{RealtimeEventBus, SmtpEmailNotifier};
+use andando_memory::HybridMemoryEngine;
+use andando_notifier::{RealtimeEventBus, SmtpEmailNotifier, SystemEvent};
 use andando_scheduler::SchedulerEngine;
 use andando_skills::FileSystemSkillRegistry;
 
@@ -135,6 +136,8 @@ pub struct AppState {
     pub content_studio: Arc<NewsToEditorialStudio>,
     /// Phase 3 guarded LinkedIn `/v2/ugcPosts` publisher.
     pub linkedin_publisher: Arc<LinkedInPublisher>,
+    /// Phase 4 persistent hybrid BM25 + vector RAG Second Brain.
+    pub memory: Arc<HybridMemoryEngine>,
     /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
     /// Broadcast channel feeding live WebSocket clients.
@@ -166,11 +169,20 @@ impl AppState {
 
         let vault_port: Arc<dyn andando_core::SecretVaultPort> = store.clone();
         let approval_port: Arc<dyn andando_core::ApprovalRepositoryPort> = store.clone();
+        let events = RealtimeEventBus::default();
+        let events_for_stream = events.clone();
 
-        let deepseek = Arc::new(DeepSeekProvider::new(
-            vault_port.clone(),
-            &config.deepseek_base_url,
-        )?);
+        let deepseek = Arc::new(
+            DeepSeekProvider::new(vault_port.clone(), &config.deepseek_base_url)?.with_delta_sink(
+                Arc::new(move |stream_id, delta, is_reasoning| {
+                    events_for_stream.publish(SystemEvent::AgentTokenDelta {
+                        stream_id: stream_id.to_string(),
+                        delta: delta.to_string(),
+                        is_reasoning,
+                    });
+                }),
+            ),
+        );
         let gemini = Arc::new(GeminiProvider::new(
             vault_port.clone(),
             &config.gemini_base_url,
@@ -229,6 +241,11 @@ impl AppState {
             approval_port,
             &config.linkedin_api_base_url,
         )?);
+        let memory = Arc::new(HybridMemoryEngine::new(
+            store.clone(),
+            &config.ollama_base_url,
+            "nomic-embed-text",
+        )?);
 
         let scheduler = Arc::new(SchedulerEngine::new(
             store.clone(),
@@ -256,8 +273,9 @@ impl AppState {
             career_matcher,
             content_studio,
             linkedin_publisher,
+            memory,
             scheduler,
-            events: RealtimeEventBus::default(),
+            events,
             pairing,
         }))
     }

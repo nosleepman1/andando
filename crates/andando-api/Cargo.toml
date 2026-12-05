@@ -18,6 +18,7 @@ andando-db.workspace = true
 andando-devops.workspace = true
 andando-growth.workspace = true
 andando-llm.workspace = true
+andando-memory.workspace = true
 andando-notifier.workspace = true
 andando-scheduler.workspace = true
 andando-skills.workspace = true

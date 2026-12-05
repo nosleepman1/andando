@@ -13,6 +13,7 @@ pub mod auth;
 pub mod envelope;
 pub mod phase2_routes;
 pub mod phase3_routes;
+pub mod phase4_routes;
 pub mod routes;
 pub mod state;
 
@@ -84,6 +85,16 @@ pub fn build_router(state: SharedState) -> Router {
             "/api/v1/content/linkedin/:approval_id/publish",
             post(phase3_routes::publish_linkedin),
         )
+        .route(
+            "/api/v1/memory",
+            get(phase4_routes::list_memories).post(phase4_routes::create_memory),
+        )
+        .route("/api/v1/memory/search", get(phase4_routes::search_memories))
+        .route(
+            "/api/v1/memory/ingest",
+            post(phase4_routes::ingest_directory),
+        )
+        .route("/api/v1/memory/:id", delete(phase4_routes::delete_memory))
         .route(
             "/api/v1/crons",
             get(routes::list_crons).post(routes::create_cron),
