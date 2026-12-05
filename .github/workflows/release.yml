@@ -1,0 +1,54 @@
+name: Andando Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-vps:
+    name: Build Linux x86_64 VPS Daemon & CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binaries
+        run: cargo build --release --bin andando-daemon --bin andando
+      - name: Package tarball
+        run: |
+          mkdir -p dist-pkg
+          cp target/release/andando-daemon dist-pkg/
+          cp target/release/andando dist-pkg/
+          cp -r skills agents .env.example README.md LICENSE dist-pkg/
+          tar -czvf andando-linux-x86_64.tar.gz -C dist-pkg .
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: andando-linux-x86_64.tar.gz
+
+  build-windows:
+    name: Build Windows x86_64 Daemon & CLI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binaries
+        run: cargo build --release --bin andando-daemon --bin andando
+      - name: Package zip archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-pkg | Out-Null
+          Copy-Item target/release/andando-daemon.exe dist-pkg/
+          Copy-Item target/release/andando.exe dist-pkg/
+          Copy-Item -Recurse skills, agents dist-pkg/
+          Copy-Item .env.example, README.md, LICENSE dist-pkg/
+          Compress-Archive -Path dist-pkg/* -DestinationPath andando-windows-x86_64.zip
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: andando-windows-x86_64.zip
