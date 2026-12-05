@@ -246,6 +246,7 @@ impl CareerOpportunityMatcher {
                     expect_json: false,
                     temperature: 0.4,
                     estimated_context_tokens: 1_000,
+                    stream_id: None,
                 })
                 .await?;
 

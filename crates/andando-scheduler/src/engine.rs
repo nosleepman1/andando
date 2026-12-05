@@ -98,6 +98,7 @@ impl SchedulerEngine {
                 expect_json: false,
                 temperature: 0.3,
                 estimated_context_tokens: job.prompt_payload.len() / 3 + 1024,
+                stream_id: None,
             })
             .await?;
 

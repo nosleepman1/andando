@@ -175,6 +175,7 @@ impl WebsiteRedesignAuditor {
                 expect_json: false,
                 temperature: 0.5,
                 estimated_context_tokens: 1_200,
+                stream_id: None,
             })
             .await?;
 

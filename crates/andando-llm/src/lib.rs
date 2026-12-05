@@ -137,6 +137,7 @@ mod tests {
             expect_json,
             temperature: 0.1,
             estimated_context_tokens: 1_500,
+            stream_id: None,
         }
     }
 

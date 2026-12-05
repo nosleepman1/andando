@@ -137,6 +137,7 @@ impl NewsToEditorialStudio {
                 expect_json: true,
                 temperature: 0.5,
                 estimated_context_tokens: (news_context.len() / 3) + 1_500,
+                stream_id: None,
             })
             .await?;
 

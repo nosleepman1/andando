@@ -89,6 +89,7 @@ impl EngineeringPipeline {
                 expect_json: true,
                 temperature: 0.2,
                 estimated_context_tokens: (spec.len() / 3) + 1500,
+                stream_id: None,
             })
             .await?;
         total_cost_usd += arch_resp.estimated_cost_usd;
@@ -193,6 +194,7 @@ impl EngineeringPipeline {
                 expect_json: true,
                 temperature: 0.1,
                 estimated_context_tokens: (blueprint_json.len() / 3) + 2048,
+                stream_id: None,
             })
             .await?;
 
@@ -257,6 +259,7 @@ impl EngineeringPipeline {
                 expect_json: true,
                 temperature: 0.1,
                 estimated_context_tokens: (artifacts_json.len() / 3) + 1500,
+                stream_id: None,
             })
             .await?;
 

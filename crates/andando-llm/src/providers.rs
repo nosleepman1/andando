@@ -12,6 +12,9 @@ use andando_core::{
     ProviderHealth, RoutingPreference, SecretVaultPort,
 };
 
+/// Callback invoked immediately as SSE token or reasoning deltas arrive over the network.
+pub type TokenDeltaCallback = Arc<dyn Fn(&str, &str, bool) + Send + Sync>;
+
 fn build_http_client() -> CoreResult<Client> {
     Client::builder()
         .connect_timeout(Duration::from_secs(20))
@@ -153,6 +156,7 @@ pub struct DeepSeekProvider {
     vault: Arc<dyn SecretVaultPort>,
     base_url: String,
     client: Client,
+    delta_sink: Option<TokenDeltaCallback>,
 }
 
 impl DeepSeekProvider {
@@ -162,7 +166,15 @@ impl DeepSeekProvider {
             vault,
             base_url: base_url.into().trim_end_matches('/').to_string(),
             client: build_http_client()?,
+            delta_sink: None,
         })
+    }
+
+    /// Attaches a real-time token delta listener (e.g. WebSocket broadcast sink).
+    #[must_use]
+    pub fn with_delta_sink(mut self, sink: TokenDeltaCallback) -> Self {
+        self.delta_sink = Some(sink);
+        self
     }
 
     fn select_model(request: &CompletionRequest) -> String {
@@ -264,13 +276,41 @@ impl LlmProviderPort for DeepSeekProvider {
             });
         }
 
-        // Read chunk-by-chunk as SSE frames arrive so long generations never hit idle socket drops
+        // Read chunk-by-chunk as SSE frames arrive so long generations never hit idle socket drops,
+        // and emit live token deltas immediately if a stream listener is attached.
         let mut raw_bytes = Vec::with_capacity(8192);
+        let mut line_carry = String::new();
+
         while let Some(chunk) = resp.chunk().await.map_err(|e| CoreError::ProviderFailure {
             provider: "deepseek".into(),
             reason: format!("stream read interrupted: {e}"),
         })? {
             raw_bytes.extend_from_slice(&chunk);
+
+            if let (Some(ref sink), Some(ref sid)) = (&self.delta_sink, &request.stream_id) {
+                line_carry.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(nl_pos) = line_carry.find('\n') {
+                    let complete_line = line_carry[..nl_pos].trim().to_string();
+                    line_carry.drain(..=nl_pos);
+                    if let Some(json_str) = complete_line.strip_prefix("data:").map(str::trim) {
+                        if json_str != "[DONE]" {
+                            if let Ok(frame) = serde_json::from_str::<Value>(json_str) {
+                                let delta = &frame["choices"][0]["delta"];
+                                if let Some(r) = delta["reasoning_content"].as_str() {
+                                    if !r.is_empty() {
+                                        sink(sid, r, true);
+                                    }
+                                }
+                                if let Some(c) = delta["content"].as_str() {
+                                    if !c.is_empty() {
+                                        sink(sid, c, false);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         let raw_text = String::from_utf8_lossy(&raw_bytes);

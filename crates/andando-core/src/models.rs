@@ -70,6 +70,8 @@ pub struct CompletionRequest {
     pub expect_json: bool,
     pub temperature: f32,
     pub estimated_context_tokens: usize,
+    #[serde(default)]
+    pub stream_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

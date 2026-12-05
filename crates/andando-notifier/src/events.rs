@@ -7,6 +7,11 @@ use andando_core::AutonomyTier;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum SystemEvent {
+    AgentTokenDelta {
+        stream_id: String,
+        delta: String,
+        is_reasoning: bool,
+    },
     AgentCompleted {
         agent_slug: String,
         model: String,
