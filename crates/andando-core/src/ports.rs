@@ -8,7 +8,8 @@ use async_trait::async_trait;
 use crate::error::CoreResult;
 use crate::models::{
     AgentProfile, ApprovalRequest, CompletionRequest, CompletionResponse, CronJobSpec,
-    MaskedSecret, PairedDevice, ProviderHealth, SkillDefinition, TokenUsageRecord, UsageSummary,
+    MaskedSecret, MemoryEntry, PairedDevice, ProviderHealth, SkillDefinition, TokenUsageRecord,
+    UsageSummary,
 };
 
 /// Outbound port implemented by every LLM backend (`DeepSeek`, `Gemini`, `Ollama`, or test mocks).
@@ -95,4 +96,14 @@ pub trait SkillRegistryPort: Send + Sync {
 pub trait EmailNotifierPort: Send + Sync {
     /// Delivers a branded HTML report email to the configured recipient.
     async fn send_html_report(&self, subject: &str, html_body: &str) -> CoreResult<()>;
+}
+
+/// Persistence port for long-term hybrid RAG [`MemoryEntry`] records.
+pub trait MemoryRepositoryPort: Send + Sync {
+    /// Inserts or updates a [`MemoryEntry`] in persistent storage.
+    fn save_memory(&self, entry: &MemoryEntry) -> CoreResult<()>;
+    /// Lists all stored memories ordered from newest to oldest.
+    fn list_memories(&self) -> CoreResult<Vec<MemoryEntry>>;
+    /// Deletes a memory entry by unique ID.
+    fn delete_memory(&self, id: &str) -> CoreResult<bool>;
 }

@@ -347,3 +347,40 @@ pub struct PairedDevice {
     pub paired_at: DateTime<Utc>,
     pub revoked: bool,
 }
+
+/// Semantic category for entries stored in Andando's long-term Second Brain (`andando-memory`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryCategory {
+    /// Operator CV, tech stack mastery, rates, and availability.
+    ProfileCv,
+    /// Writing tone, preferred phrasing, and anti-cliche editorial rules.
+    BrandVoice,
+    /// Architecture Decision Records (ADRs) and project conventions.
+    ArchitectureDecision,
+    /// Previously audited client domains or applied job URLs (prevents duplicate outreach).
+    ProspectLedger,
+    /// Indexed Markdown or documentation chunk from local folders.
+    DocumentChunk,
+    /// General persistent note.
+    GeneralNote,
+}
+
+/// Immutable knowledge record persisted in SQLite with a dense embedding vector.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MemoryEntry {
+    pub id: String,
+    pub category: MemoryCategory,
+    pub title: String,
+    pub content: String,
+    pub tags: Vec<String>,
+    pub embedding: Vec<f32>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Ranked result returned by hybrid BM25 + vector cosine similarity search.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MemorySearchHit {
+    pub entry: MemoryEntry,
+    pub score: f32,
+}

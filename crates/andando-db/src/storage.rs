@@ -6,8 +6,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use andando_core::{
     ApprovalRepositoryPort, ApprovalRequest, CoreError, CoreResult, CronJobSpec,
-    CronRepositoryPort, DeviceRepositoryPort, MaskedSecret, PairedDevice, SecretVaultPort,
-    TokenUsageRecord, UsageRepositoryPort, UsageSummary,
+    CronRepositoryPort, DeviceRepositoryPort, MaskedSecret, MemoryEntry, MemoryRepositoryPort,
+    PairedDevice, SecretVaultPort, TokenUsageRecord, UsageRepositoryPort, UsageSummary,
 };
 
 use crate::crypto::{mask_secret_preview, Aes256GcmCipher};
@@ -50,6 +50,13 @@ CREATE TABLE IF NOT EXISTS paired_devices (
     platform        TEXT NOT NULL,
     paired_at       TEXT NOT NULL,
     revoked         INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_memories (
+    id              TEXT PRIMARY KEY NOT NULL,
+    category        TEXT NOT NULL,
+    payload_json    TEXT NOT NULL,
+    created_at      TEXT NOT NULL
 );
 "#;
 
@@ -447,5 +454,51 @@ impl DeviceRepositoryPort for SqliteStore {
             .optional()
             .map_err(|e| CoreError::StorageFailure(format!("device active check error: {e}")))?;
         Ok(matches!(revoked, Some(0)))
+    }
+}
+
+impl MemoryRepositoryPort for SqliteStore {
+    fn save_memory(&self, entry: &MemoryEntry) -> CoreResult<()> {
+        let payload = serde_json::to_string(entry)
+            .map_err(|e| CoreError::StorageFailure(format!("memory serialize error: {e}")))?;
+        let cat = serde_json::to_string(&entry.category).unwrap_or_else(|_| "\"note\"".into());
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "INSERT INTO knowledge_memories (id, category, payload_json, created_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(id) DO UPDATE SET
+                category = excluded.category,
+                payload_json = excluded.payload_json",
+            params![entry.id, cat, payload, entry.created_at.to_rfc3339()],
+        )
+        .map_err(|e| CoreError::StorageFailure(format!("memory save error: {e}")))?;
+        Ok(())
+    }
+
+    fn list_memories(&self) -> CoreResult<Vec<MemoryEntry>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM knowledge_memories ORDER BY created_at DESC")
+            .map_err(|e| CoreError::StorageFailure(format!("memory list error: {e}")))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| CoreError::StorageFailure(format!("memory query error: {e}")))?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let raw = row.map_err(|e| CoreError::StorageFailure(format!("memory row: {e}")))?;
+            let entry: MemoryEntry = serde_json::from_str(&raw)
+                .map_err(|e| CoreError::StorageFailure(format!("memory parse: {e}")))?;
+            out.push(entry);
+        }
+        Ok(out)
+    }
+
+    fn delete_memory(&self, id: &str) -> CoreResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM knowledge_memories WHERE id = ?1", params![id])
+            .map_err(|e| CoreError::StorageFailure(format!("memory delete error: {e}")))?;
+        Ok(affected > 0)
     }
 }
