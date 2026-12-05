@@ -13,7 +13,7 @@ describe("@andando/ui shared cockpit", () => {
       if (url.endsWith("/api/v1/health")) {
         data = {
           app: "andando",
-          version: "0.1.0",
+          version: "1.0.0",
           mode: "local",
           providers: [
             {
@@ -82,6 +82,11 @@ describe("@andando/ui shared cockpit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Content & LinkedIn" }));
     expect(
       screen.getByText(/Technical Blog Article & LinkedIn Studio/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Memory & RAG" }));
+    expect(
+      screen.getByText("Second Brain Memory (Hybrid BM25 + Vector RAG)")
     ).toBeInTheDocument();
   });
 
