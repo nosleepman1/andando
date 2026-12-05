@@ -120,6 +120,13 @@ Pour toute tâche d'ingénierie logicielle :
   - **Studio News → Blog & LinkedIn (`NewsToEditorialStudio`)** : agrégation de flux Tech/IA, synthèse JSON encadrée générant un article de blog Markdown écrit sur disque (`./generated-content/articles/YYYY-MM-DD-slug.md`) et un post LinkedIn mis en file `OrangeApproval`.
   - **Connecteur LinkedIn UGC (`LinkedInPublisher`)** : publication officielle sur `/v2/ugcPosts` strictement conditionnée à `ApprovalStatus::Approved` avec jetons chiffrés dans le coffre-fort `AES-256-GCM`.
 
+### Phase 4 — Mémoire Long-Terme RAG, Streaming Temps Réel & Release `v1.0.0` (Livrée)
+- **`crates/andando-memory` (Second Brain RAG)** : moteur hybride combinant scoring lexical BM25 (`0.65`) et similarité cosinus vectorielle L2-normalisée (`0.35`) sur SQLite (`ProfileCv`, `BrandVoice`, `ArchitectureDecision`, `ProspectLedger`, `DocumentChunk`), avec embeddings locaux Ollama (`nomic-embed-text`) et repli déterministe 128-d sans dépendance cloud.
+- **Injection Automatique RAG & Contexte Dépôt Local** : enrichissement transparent des prompts `execute_chat` avec les souvenirs pertinents du Second Brain et l'inspection des manifestes (`Cargo.toml`, `package.json`, `composer.json`, `pom.xml`) du workspace ciblé.
+- **Streaming WebSocket Token-par-Token (`AgentTokenDelta`)** : diffusion temps réel sur `/api/v1/ws` des tokens et du raisonnement DeepSeek R1/V3 directement dans `AgentStudioView`.
+- **Auto-Dispatch 1-Clic (`auto_execute`)** : l'action **Approve & Execute** déclenche automatiquement l'ouverture de la PR GitHub, la publication LinkedIn `/v2/ugcPosts` ou la commande SSH validée et consigne le reçu d'exécution.
+- **Pipeline Release Multi-OS (`v1.0.0`)** : vue `Memory & RAG` dans `@andando/ui`, `CHANGELOG.md` et `.github/workflows/release.yml` (binaires Linux VPS & Windows).
+
 ---
 
 ## 7. Déploiement 24/7 sur VPS (Docker + HTTPS / Tailscale)

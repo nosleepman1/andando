@@ -4,12 +4,13 @@
 
 **Lightweight Rust Personal AI Agent OS — Walk Together with Autonomous, Safe, Multi-Model Agents**
 
+[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-brightgreen.svg)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
 [![Tauri v2](https://img.shields.io/badge/Desktop-Tauri%20v2-24C8DB.svg)](https://v2.tauri.app/)
 [![Architecture](https://img.shields.io/badge/Architecture-Clean%20%26%20Modular-success.svg)](./docs/ARCHITECTURE_AND_ROADMAP.md)
 
-*Hybrid Desktop App (Tauri v2) • Mobile PWA • 24/7 VPS Daemon (~20 MB RAM) • DeepSeek + Gemini + Ollama Router • ECC Dynamic Skills*
+*Hybrid Desktop App (Tauri v2) • Mobile PWA • 24/7 VPS Daemon (~20 MB RAM) • DeepSeek + Gemini + Ollama Router • Hybrid BM25 + Vector RAG Memory • ECC Dynamic Skills*
 
 </div>
 
@@ -29,10 +30,12 @@ Instead of running bloated runtimes that consume gigabytes of RAM, Andando compi
   - **Google Gemini (`2.5 Pro / Flash`)**: High-context engine (1M+ tokens) for full-repository analysis, multi-source news digests, and automatic circuit-breaker fallback.
   - **Ollama (Local)**: Zero-cost local triage, embeddings, and offline execution.
   - **CostGuard**: Real-time token and USD spend tracking with configurable daily caps.
+- **Second Brain Hybrid RAG Memory (`andando-memory`)**: Persistent `0.65 * BM25 + 0.35 * cosine` semantic memory stored in SQLite (`ProfileCv`, `BrandVoice`, `ArchitectureDecision`, `ProspectLedger`, `DocumentChunk`), local Markdown folder ingestion, and automatic context injection into Agent Studio & repository workspaces.
+- **Live WebSocket Token Streaming**: Token-by-token SSE + WebSocket streaming (`AgentTokenDelta`) of both DeepSeek R1 reasoning chains and V3 code responses directly into the sticky-composer Agent Studio.
 - **ECC-Compatible Dynamic Skills & Agents (`SKILL.md` / `AGENT.md`)**: Hot-reloadable Markdown + YAML skill definitions editable directly from the UI — preloaded with Clean Architecture, Clean Code & TDD, Security Review, **Laravel**, **NestJS**, **AdonisJS**, **Spring Boot**, **Rust Axum**, Tech Content/LinkedIn, Lead Website Auditing, and VPS SSH Guardrails.
-- **3-Tier Autonomy & Human-in-the-Loop Gate**:
+- **3-Tier Autonomy & 1-Click Auto-Execution Gate**:
   - **Green (Auto)**: Scheduled crons (news digests, job/lead scanning, read-only diagnostics, HTML email reports).
-  - **Orange (1-Click Approval)**: Publishing LinkedIn posts, sending client outreach or job applications, opening GitHub PRs, restarting services — queued for 1-tap approval on Desktop or Mobile.
+  - **Orange (1-Click Approve & Execute)**: Publishing LinkedIn posts, sending client outreach or job applications, opening GitHub PRs, restarting services — queued for 1-tap approval on Desktop or Mobile with immediate auto-dispatch and execution receipts.
   - **Red (Restricted / Double Confirmation)**: Destructive VPS SSH or database operations.
 - **AES-256-GCM Encrypted Vault & QR Mobile Pairing**: Hardware-grade encryption at rest for API keys, SSH keys, GitHub tokens, and SMTP credentials, plus instant QR-code device pairing with revocable JWTs.
 
@@ -52,6 +55,7 @@ andando/
 │   ├── andando-core/                 # Pure Clean Architecture domain, entities, traits & 3-tier safety
 │   ├── andando-db/                   # SQLite persistence + AES-256-GCM encrypted secret vault
 │   ├── andando-llm/                  # DeepSeek SSE / Gemini / Ollama router, JSON guardrails & CostGuard
+│   ├── andando-memory/               # Second Brain Hybrid BM25 + Vector Semantic RAG & folder ingestor
 │   ├── andando-skills/               # Live SKILL.md & AGENT.md parser, registry & quality pipeline
 │   ├── andando-coder/                # 3-stage polyglot Clean Archi coder, reviewer & sandboxed verifier
 │   ├── andando-devops/               # Pure-Rust russh VPS SSH operator & GitHub repo/PR/CI connector
@@ -141,8 +145,9 @@ docker exec andando-daemon andando pair
 - [x] **Phase 1 — Hybrid Core Foundation**: Clean Architecture domain, SQLite + `AES-256-GCM` vault, DeepSeek/Gemini/Ollama router with JSON guardrails & `CostGuard`, ECC `SKILL.md` registry, Cron scheduler with Green/Orange/Red approval gates, HTML SMTP email reports, `Axum` REST/WS API with QR pairing, shared `@andando/ui`, Mobile PWA, and Tauri v2 Desktop app.
 - [x] **Phase 2 — Full-Stack Clean Architecture Coder & DevOps**: Multi-stage *Architect → TDD Coder → Security Reviewer* execution engine with self-healing & sandboxed build verification (`Laravel`, `NestJS`, `AdonisJS`, `Spring Boot`, `Rust Axum`), pure-Rust `russh` VPS SSH operator, GitHub PR/CI automation, and comprehensive `rustdoc` + executable doctests.
 - [x] **Phase 3 — Autonomous Growth, Career, Editorial Studio & VPS Kit**: SSRF-safe parallel prospect website redesign auditor (`/100` scoring + tailored outreach), RSS career/freelance stack matcher, cron-ready Tech News → Markdown blog article & guarded LinkedIn `/v2/ugcPosts` publisher, plus hardened multi-stage VPS Docker deployment.
+- [x] **Phase 4 (`v1.0.0`) — Hybrid RAG Memory, Live WebSocket Streaming & Multi-OS Release**: Persistent Second Brain (`andando-memory`, `0.65 * BM25 + 0.35 * cosine`), local Markdown folder ingestion, automatic RAG & repository manifest context injection, token-by-token WebSocket streaming (`AgentTokenDelta`), 1-click auto-dispatch on approvals, `Memory & RAG` UI tab, `CHANGELOG.md`, and multi-OS GitHub Release pipeline.
 
-See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md) for full specifications.
+See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md), [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md) for full specifications.
 
 ---
 
