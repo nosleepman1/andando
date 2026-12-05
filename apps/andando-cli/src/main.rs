@@ -75,6 +75,18 @@ enum Commands {
         #[arg(long)]
         feeds: Vec<String>,
     },
+    /// List all entries stored in Andando's Second Brain (`andando-memory`).
+    MemoryList,
+    /// Save a new persistent Second Brain memory (`profile_cv`, `brand_voice`, `architecture_decision`, `general_note`, etc.).
+    MemoryAdd {
+        #[arg(short, long, default_value = "general_note")]
+        category: String,
+        #[arg(short, long)]
+        title: String,
+        content: String,
+    },
+    /// Search Second Brain memories using hybrid BM25 + vector cosine ranking.
+    MemorySearch { query: String },
 }
 
 #[tokio::main]
@@ -251,6 +263,56 @@ async fn main() -> Result<()> {
             )
             .await?;
             println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::MemoryList => {
+            let data = call_api(
+                &client,
+                "GET",
+                &format!("{base}/api/v1/memory"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::MemoryAdd {
+            category,
+            title,
+            content,
+        } => {
+            let body = json!({
+                "category": category,
+                "title": title,
+                "content": content,
+                "tags": []
+            });
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/memory"),
+                &cli.token,
+                Some(body),
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::MemorySearch { query } => {
+            let mut req = client
+                .get(format!("{base}/api/v1/memory/search"))
+                .query(&[("q", query.as_str())]);
+            if let Some(ref jwt) = cli.token {
+                req = req.bearer_auth(jwt);
+            }
+            let resp = req
+                .send()
+                .await
+                .context("failed reaching Andando memory search endpoint")?;
+            let envelope: Value = resp.json().await.context("invalid API JSON envelope")?;
+            if envelope["success"].as_bool() != Some(true) {
+                let err = envelope["error"].as_str().unwrap_or("API error");
+                bail!("{err}");
+            }
+            println!("{}", serde_json::to_string_pretty(&envelope["data"])?);
         }
     }
 
