@@ -4,6 +4,17 @@ All notable changes to **Andando** are documented in this file, adhering to [Sem
 
 ---
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- **Persistent Cron Audit Trail (`cron_runs`) & RAG-Aware Scheduler**: Every autonomous Cron execution (success, queued approval, or failure) is persisted with execution duration and summary preview (`GET /api/v1/crons/runs`), while automatically retrieving Second Brain context via `RagContextProviderPort`.
+- **1-Click Built-In Starter Crons**: Idempotent `POST /api/v1/crons/presets` endpoint, `andando crons-init` CLI command, and UI button installing the 4 core 24/7 missions (Nightly VPS Health Audit, Morning Editorial, Senior Polyglot Job Radar, Weekly SMB Redesign Scanner).
+- **Multi-Channel Smartphone Push Alerts (`TelegramNotifier` + SSRF-Safe `WebhookNotifier`)**: Concurrent fan-out alerts via `MultiChannelNotifier` supporting Telegram Bots, Discord, Slack, and ntfy, with `POST /api/v1/notifications/test`, `andando notify-test`, and 1-click UI channel verification.
+- **Zero-Trust `RemoteVps` Auth Hardening**: WebSocket `?token=<jwt>` authentication (`andando_api::auth`) for Mobile PWAs + constant-time `X-Andando-Admin-Key` VPS CLI bootstrap for `andando pair` + SMTP outreach auto-dispatch on 1-click approval.
+- **Real-Time WebSocket Toast Banner & Cron History UI**: Live notifications across desktop & mobile whenever approvals queue/decide or Crons complete.
+
+---
+
 ## [1.0.0] - 2026-12-05
 
 ### Added

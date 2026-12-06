@@ -4,13 +4,13 @@
 
 **Lightweight Rust Personal AI Agent OS — Walk Together with Autonomous, Safe, Multi-Model Agents**
 
-[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-brightgreen.svg)](./CHANGELOG.md)
+[![Release: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-brightgreen.svg)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
 [![Tauri v2](https://img.shields.io/badge/Desktop-Tauri%20v2-24C8DB.svg)](https://v2.tauri.app/)
 [![Architecture](https://img.shields.io/badge/Architecture-Clean%20%26%20Modular-success.svg)](./docs/ARCHITECTURE_AND_ROADMAP.md)
 
-*Hybrid Desktop App (Tauri v2) • Mobile PWA • 24/7 VPS Daemon (~20 MB RAM) • DeepSeek + Gemini + Ollama Router • Hybrid BM25 + Vector RAG Memory • ECC Dynamic Skills*
+*Hybrid Desktop App (Tauri v2) • Mobile PWA • 24/7 VPS Daemon (~20 MB RAM) • DeepSeek + Gemini + Ollama Router • Hybrid BM25 + Vector RAG Memory • Telegram/Webhook Push Alerts • ECC Dynamic Skills*
 
 </div>
 
@@ -146,6 +146,7 @@ docker exec andando-daemon andando pair
 - [x] **Phase 2 — Full-Stack Clean Architecture Coder & DevOps**: Multi-stage *Architect → TDD Coder → Security Reviewer* execution engine with self-healing & sandboxed build verification (`Laravel`, `NestJS`, `AdonisJS`, `Spring Boot`, `Rust Axum`), pure-Rust `russh` VPS SSH operator, GitHub PR/CI automation, and comprehensive `rustdoc` + executable doctests.
 - [x] **Phase 3 — Autonomous Growth, Career, Editorial Studio & VPS Kit**: SSRF-safe parallel prospect website redesign auditor (`/100` scoring + tailored outreach), RSS career/freelance stack matcher, cron-ready Tech News → Markdown blog article & guarded LinkedIn `/v2/ugcPosts` publisher, plus hardened multi-stage VPS Docker deployment.
 - [x] **Phase 4 (`v1.0.0`) — Hybrid RAG Memory, Live WebSocket Streaming & Multi-OS Release**: Persistent Second Brain (`andando-memory`, `0.65 * BM25 + 0.35 * cosine`), local Markdown folder ingestion, automatic RAG & repository manifest context injection, token-by-token WebSocket streaming (`AgentTokenDelta`), 1-click auto-dispatch on approvals, `Memory & RAG` UI tab, `CHANGELOG.md`, and multi-OS GitHub Release pipeline.
+- [x] **Phase 5 (`v1.1.0`) — Autonomous 24/7 Operations & Multi-Channel Push Alerts**: Persistent `cron_runs` execution audit trail, RAG-aware autonomous Cron scheduler, 1-click starter mission pack (`POST /api/v1/crons/presets`), Telegram Bot + SSRF-safe Webhook (`Discord`/`Slack`/`ntfy`) push alerts, WebSocket `?token=<jwt>` & `X-Andando-Admin-Key` VPS CLI hardening, and live UI event notifications.
 
 See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md), [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md) for full specifications.
 
