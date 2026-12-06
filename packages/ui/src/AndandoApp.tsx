@@ -14,6 +14,7 @@ import { VaultPairingView } from "./components/VaultPairingView";
 import type {
   AgentProfile,
   ApprovalRequest,
+  ChatSessionSummary,
   CronJobSpec,
   CronRunRecord,
   MaskedSecret,
@@ -63,6 +64,7 @@ export function AndandoApp({
   const [crons, setCrons] = useState<readonly CronJobSpec[]>([]);
   const [cronRuns, setCronRuns] = useState<readonly CronRunRecord[]>([]);
   const [approvals, setApprovals] = useState<readonly ApprovalRequest[]>([]);
+  const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
   const [memories, setMemories] = useState<readonly MemoryEntry[]>([]);
   const [secrets, setSecrets] = useState<readonly MaskedSecret[]>([]);
   const [devices, setDevices] = useState<readonly PairedDevice[]>([]);
@@ -80,13 +82,14 @@ export function AndandoApp({
 
     try {
       setSyncError(null);
-      const [h, sk, ag, cr, runs, ap, mem, sec, dev] = await Promise.all([
+      const [h, sk, ag, cr, runs, ap, sess, mem, sec, dev] = await Promise.all([
         api.getHealth(),
         api.listSkills(),
         api.listAgents(),
         api.listCrons(),
         api.listCronRuns(20),
         api.listApprovals(),
+        api.listChatSessions(),
         api.listMemories(),
         api.listSecrets(),
         api.listDevices(),
@@ -97,6 +100,7 @@ export function AndandoApp({
       setCrons(cr);
       setCronRuns(runs);
       setApprovals(ap);
+      setSessions(sess);
       setMemories(mem);
       setSecrets(sec);
       setDevices(dev);
@@ -282,11 +286,21 @@ export function AndandoApp({
           <AgentStudioView
             agents={agents}
             skills={skills}
+            sessions={sessions}
             wsEndpointUrl={client.wsUrl()}
             onExecute={async (req) => {
               const res = await client.executeAgentChat(req);
               await refreshAll();
               return res;
+            }}
+            onLoadSession={(id) => client.getChatSession(id)}
+            onDeleteSession={async (id) => {
+              await client.deleteChatSession(id);
+              await refreshAll();
+            }}
+            onArchiveSessionToMemory={async (id) => {
+              await client.archiveChatSessionToMemory(id);
+              await refreshAll();
             }}
           />
         )}

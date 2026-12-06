@@ -13,7 +13,7 @@ describe("@andando/ui shared cockpit", () => {
       if (url.endsWith("/api/v1/health")) {
         data = {
           app: "andando",
-          version: "1.1.0",
+          version: "1.2.0",
           mode: "local",
           providers: [
             {
@@ -85,6 +85,7 @@ describe("@andando/ui shared cockpit", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Agent Studio" }));
+    expect(screen.getByLabelText("Saved Conversations")).toBeInTheDocument();
     expect(screen.getByLabelText("Reply to Andando")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Growth & Leads" }));

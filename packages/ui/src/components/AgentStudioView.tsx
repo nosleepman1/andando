@@ -3,6 +3,8 @@ import type {
   AgentProfile,
   ChatExecuteRequest,
   ChatExecuteResponse,
+  ChatSession,
+  ChatSessionSummary,
   ChatTurn,
   SkillDefinition,
 } from "../types";
@@ -10,8 +12,12 @@ import type {
 interface AgentStudioViewProps {
   readonly agents: readonly AgentProfile[];
   readonly skills: readonly SkillDefinition[];
+  readonly sessions: readonly ChatSessionSummary[];
   readonly wsEndpointUrl?: string;
   readonly onExecute: (req: ChatExecuteRequest) => Promise<ChatExecuteResponse>;
+  readonly onLoadSession: (id: string) => Promise<ChatSession>;
+  readonly onDeleteSession: (id: string) => Promise<void>;
+  readonly onArchiveSessionToMemory: (id: string) => Promise<void>;
 }
 
 interface ConversationItem {
@@ -32,8 +38,12 @@ interface ConversationItem {
 export function AgentStudioView({
   agents,
   skills,
+  sessions,
   wsEndpointUrl,
   onExecute,
+  onLoadSession,
+  onDeleteSession,
+  onArchiveSessionToMemory,
 }: AgentStudioViewProps): React.ReactElement {
   const [selectedAgent, setSelectedAgent] = useState<string>(
     agents.find((a) => a.slug === "fullstack-coder")?.slug ??
@@ -52,6 +62,8 @@ export function AgentStudioView({
   );
   const [expectJson, setExpectJson] = useState<boolean>(false);
 
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
   const [messages, setMessages] = useState<readonly ConversationItem[]>([]);
   const [prompt, setPrompt] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
@@ -159,7 +171,11 @@ export function AgentStudioView({
         expect_json: expectJson,
         workspace_dir: workspaceDir.trim() || undefined,
         stream_id: streamId,
+        session_id: activeSessionId ?? undefined,
       });
+
+      setActiveSessionId(response.session_id);
+      setArchiveNotice(null);
 
       const assistantMsg: ConversationItem = {
         id: `a-${Date.now()}`,
@@ -198,9 +214,90 @@ export function AgentStudioView({
     }
   };
 
+  const handleSelectSession = async (sessionId: string): Promise<void> => {
+    setError(null);
+    setArchiveNotice(null);
+    if (!sessionId) {
+      setActiveSessionId(null);
+      setMessages([]);
+      return;
+    }
+    try {
+      const loaded = await onLoadSession(sessionId);
+      setActiveSessionId(loaded.id);
+      setSelectedAgent(loaded.agent_slug);
+      setMessages(
+        loaded.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          meta:
+            m.role === "assistant" && m.model
+              ? {
+                  model: m.model,
+                  latencyMs: m.latency_ms,
+                  costUsd: m.cost_usd,
+                  tokens: m.tokens,
+                  reasoning: m.reasoning_content,
+                  workspaceDir: m.workspace_dir,
+                  writtenFiles: m.written_files,
+                }
+              : undefined,
+        }))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed loading saved session");
+    }
+  };
+
   return (
     <div className="andando-chat-layout">
       <div className="andando-card andando-chat-toolbar">
+        <div className="andando-row-between">
+          <label className="andando-field" style={{ flex: 1 }}>
+            <span>Saved Conversations (PC ↔ Mobile Sync)</span>
+            <select
+              aria-label="Saved Conversations"
+              value={activeSessionId ?? ""}
+              onChange={(e) => void handleSelectSession(e.target.value)}
+            >
+              <option value="">+ New Conversation</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} ({s.message_count} msgs)
+                </option>
+              ))}
+            </select>
+          </label>
+          {activeSessionId && (
+            <div className="andando-row-gap">
+              <button
+                type="button"
+                className="andando-btn andando-btn-sm"
+                onClick={async () => {
+                  await onArchiveSessionToMemory(activeSessionId);
+                  setArchiveNotice("Conversation archived into Second Brain RAG memory.");
+                }}
+              >
+                Save to RAG
+              </button>
+              <button
+                type="button"
+                className="andando-btn andando-btn-sm andando-btn-danger"
+                onClick={async () => {
+                  await onDeleteSession(activeSessionId);
+                  setActiveSessionId(null);
+                  setMessages([]);
+                  setArchiveNotice(null);
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          )}
+        </div>
+        {archiveNotice && <div className="andando-subtle">{archiveNotice}</div>}
+
         <div className="andando-grid-3">
           <label className="andando-field">
             <span>Specialized Agent</span>
@@ -266,6 +363,8 @@ export function AgentStudioView({
               type="button"
               className="andando-btn andando-btn-sm"
               onClick={() => {
+                setActiveSessionId(null);
+                setArchiveNotice(null);
                 setMessages([]);
                 setError(null);
               }}

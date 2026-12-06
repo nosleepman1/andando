@@ -135,9 +135,11 @@ export interface ChatExecuteRequest {
   readonly expect_json: boolean;
   readonly workspace_dir?: string;
   readonly stream_id?: string;
+  readonly session_id?: string;
 }
 
 export interface ChatExecuteResponse {
+  readonly session_id: string;
   readonly provider: ModelProviderId;
   readonly model: string;
   readonly content: string;
@@ -354,4 +356,35 @@ export interface AlertFanoutResult {
   readonly channel: string;
   readonly delivered: boolean;
   readonly detail: string;
+}
+
+export interface ChatMessageRecord {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly content: string;
+  readonly model: string | null;
+  readonly reasoning_content: string | null;
+  readonly tokens: number;
+  readonly cost_usd: number;
+  readonly latency_ms: number;
+  readonly workspace_dir: string | null;
+  readonly written_files: readonly string[];
+  readonly created_at: string;
+}
+
+export interface ChatSession {
+  readonly id: string;
+  readonly title: string;
+  readonly agent_slug: string;
+  readonly messages: readonly ChatMessageRecord[];
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface ChatSessionSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly agent_slug: string;
+  readonly message_count: number;
+  readonly updated_at: string;
 }

@@ -6,6 +6,8 @@ import type {
   ApprovalRequest,
   ChatExecuteRequest,
   ChatExecuteResponse,
+  ChatSession,
+  ChatSessionSummary,
   CronJobSpec,
   CronRunRecord,
   EditorialBundle,
@@ -374,6 +376,30 @@ export class AndandoApiClient {
       {
         method: "POST",
       }
+    );
+  }
+
+  public listChatSessions(): Promise<readonly ChatSessionSummary[]> {
+    return this.request<readonly ChatSessionSummary[]>("/api/v1/chat/sessions");
+  }
+
+  public getChatSession(id: string): Promise<ChatSession> {
+    return this.request<ChatSession>(
+      `/api/v1/chat/sessions/${encodeURIComponent(id)}`
+    );
+  }
+
+  public deleteChatSession(id: string): Promise<{ readonly deleted: boolean }> {
+    return this.request<{ readonly deleted: boolean }>(
+      `/api/v1/chat/sessions/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+  }
+
+  public archiveChatSessionToMemory(id: string): Promise<MemoryEntry> {
+    return this.request<MemoryEntry>(
+      `/api/v1/chat/sessions/${encodeURIComponent(id)}/archive-to-memory`,
+      { method: "POST" }
     );
   }
 
