@@ -5,10 +5,10 @@ use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use andando_core::{
-    ApprovalRepositoryPort, ApprovalRequest, CoreError, CoreResult, CronJobSpec,
-    CronRepositoryPort, CronRunRecord, CronRunRepositoryPort, DeviceRepositoryPort, MaskedSecret,
-    MemoryEntry, MemoryRepositoryPort, PairedDevice, SecretVaultPort, TokenUsageRecord,
-    UsageRepositoryPort, UsageSummary,
+    ApprovalRepositoryPort, ApprovalRequest, ChatSession, ChatSessionRepositoryPort,
+    ChatSessionSummary, CoreError, CoreResult, CronJobSpec, CronRepositoryPort, CronRunRecord,
+    CronRunRepositoryPort, DeviceRepositoryPort, MaskedSecret, MemoryEntry, MemoryRepositoryPort,
+    PairedDevice, SecretVaultPort, TokenUsageRecord, UsageRepositoryPort, UsageSummary,
 };
 
 use crate::crypto::{mask_secret_preview, Aes256GcmCipher};
@@ -65,6 +65,14 @@ CREATE TABLE IF NOT EXISTS cron_runs (
     job_id          TEXT NOT NULL,
     payload_json    TEXT NOT NULL,
     ran_at          TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id              TEXT PRIMARY KEY NOT NULL,
+    title           TEXT NOT NULL,
+    agent_slug      TEXT NOT NULL,
+    payload_json    TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
 );
 "#;
 
@@ -543,5 +551,83 @@ impl CronRunRepositoryPort for SqliteStore {
             out.push(item);
         }
         Ok(out)
+    }
+}
+
+impl ChatSessionRepositoryPort for SqliteStore {
+    fn list_chat_sessions(&self) -> CoreResult<Vec<ChatSessionSummary>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM chat_sessions ORDER BY updated_at DESC LIMIT 100")
+            .map_err(|e| CoreError::StorageFailure(format!("chat sessions prepare error: {e}")))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| CoreError::StorageFailure(format!("chat sessions query error: {e}")))?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let raw =
+                row.map_err(|e| CoreError::StorageFailure(format!("chat session row: {e}")))?;
+            let session: ChatSession = serde_json::from_str(&raw)
+                .map_err(|e| CoreError::StorageFailure(format!("chat session parse: {e}")))?;
+            out.push(ChatSessionSummary {
+                id: session.id,
+                title: session.title,
+                agent_slug: session.agent_slug,
+                message_count: session.messages.len(),
+                updated_at: session.updated_at,
+            });
+        }
+        Ok(out)
+    }
+
+    fn get_chat_session(&self, id: &str) -> CoreResult<Option<ChatSession>> {
+        let conn = self.lock_conn()?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT payload_json FROM chat_sessions WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| CoreError::StorageFailure(format!("chat session get error: {e}")))?;
+
+        raw.map(|json| {
+            serde_json::from_str(&json)
+                .map_err(|e| CoreError::StorageFailure(format!("chat session parse: {e}")))
+        })
+        .transpose()
+    }
+
+    fn save_chat_session(&self, session: &ChatSession) -> CoreResult<()> {
+        let payload = serde_json::to_string(session)
+            .map_err(|e| CoreError::StorageFailure(format!("chat session serialize: {e}")))?;
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "INSERT INTO chat_sessions (id, title, agent_slug, payload_json, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                agent_slug = excluded.agent_slug,
+                payload_json = excluded.payload_json,
+                updated_at = excluded.updated_at",
+            params![
+                session.id,
+                session.title,
+                session.agent_slug,
+                payload,
+                session.updated_at.to_rfc3339()
+            ],
+        )
+        .map_err(|e| CoreError::StorageFailure(format!("chat session save error: {e}")))?;
+        Ok(())
+    }
+
+    fn delete_chat_session(&self, id: &str) -> CoreResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM chat_sessions WHERE id = ?1", params![id])
+            .map_err(|e| CoreError::StorageFailure(format!("chat session delete error: {e}")))?;
+        Ok(affected > 0)
     }
 }

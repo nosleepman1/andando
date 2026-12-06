@@ -427,3 +427,75 @@ impl CronRunRecord {
         }
     }
 }
+
+/// Persistent message turn inside a [`ChatSession`] synchronized across Desktop and Mobile PWA.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChatMessageRecord {
+    pub id: String,
+    pub role: String,
+    pub content: String,
+    pub model: Option<String>,
+    pub reasoning_content: Option<String>,
+    pub tokens: u32,
+    pub cost_usd: f64,
+    pub latency_ms: u64,
+    pub workspace_dir: Option<String>,
+    pub written_files: Vec<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Persistent multi-turn conversation stored in SQLite for PC ↔ Mobile continuity and RAG archiving.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChatSession {
+    pub id: String,
+    pub title: String,
+    pub agent_slug: String,
+    pub messages: Vec<ChatMessageRecord>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl ChatSession {
+    /// Creates a new empty [`ChatSession`], trimming and bounding the title to 80 characters.
+    #[must_use]
+    pub fn new(title: impl Into<String>, agent_slug: impl Into<String>) -> Self {
+        let raw_title = title.into();
+        let trimmed = raw_title.trim();
+        let bounded: String = if trimmed.is_empty() {
+            "New Conversation".to_string()
+        } else {
+            trimmed.chars().take(80).collect()
+        };
+        let now = Utc::now();
+        Self {
+            id: Uuid::new_v4().to_string(),
+            title: bounded,
+            agent_slug: agent_slug.into(),
+            messages: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    /// Returns a new immutable [`ChatSession`] with `additional` messages appended.
+    #[must_use]
+    pub fn with_appended_messages(&self, mut additional: Vec<ChatMessageRecord>) -> Self {
+        let mut next_messages = self.messages.clone();
+        next_messages.append(&mut additional);
+        Self {
+            messages: next_messages,
+            updated_at: Utc::now(),
+            ..self.clone()
+        }
+    }
+}
+
+/// Lightweight projection of a [`ChatSession`] used to list saved conversations in the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatSessionSummary {
+    pub id: String,
+    pub title: String,
+    pub agent_slug: String,
+    pub message_count: usize,
+    pub updated_at: DateTime<Utc>,
+}

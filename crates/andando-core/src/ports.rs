@@ -7,9 +7,9 @@ use async_trait::async_trait;
 
 use crate::error::CoreResult;
 use crate::models::{
-    AgentProfile, ApprovalRequest, CompletionRequest, CompletionResponse, CronJobSpec,
-    CronRunRecord, MaskedSecret, MemoryEntry, PairedDevice, ProviderHealth, SkillDefinition,
-    TokenUsageRecord, UsageSummary,
+    AgentProfile, ApprovalRequest, ChatSession, ChatSessionSummary, CompletionRequest,
+    CompletionResponse, CronJobSpec, CronRunRecord, MaskedSecret, MemoryEntry, PairedDevice,
+    ProviderHealth, SkillDefinition, TokenUsageRecord, UsageSummary,
 };
 
 /// Outbound port implemented by every LLM backend (`DeepSeek`, `Gemini`, `Ollama`, or test mocks).
@@ -130,4 +130,23 @@ pub trait AlertChannelPort: Send + Sync {
 pub trait RagContextProviderPort: Send + Sync {
     /// Retrieves formatted long-term knowledge context matching `query`.
     async fn retrieve_context(&self, query: &str, limit: usize) -> CoreResult<Option<String>>;
+}
+
+/// Persistence port for cross-device [`ChatSession`] threads.
+pub trait ChatSessionRepositoryPort: Send + Sync {
+    /// Lists saved conversations ordered newest-first.
+    fn list_chat_sessions(&self) -> CoreResult<Vec<ChatSessionSummary>>;
+    /// Loads a full [`ChatSession`] by unique ID.
+    fn get_chat_session(&self, id: &str) -> CoreResult<Option<ChatSession>>;
+    /// Inserts or updates a [`ChatSession`].
+    fn save_chat_session(&self, session: &ChatSession) -> CoreResult<()>;
+    /// Deletes a conversation by ID.
+    fn delete_chat_session(&self, id: &str) -> CoreResult<bool>;
+}
+
+/// Hook allowing [`CronJobSpec`] runs to invoke concrete domain pipelines before falling back to LLM prompts.
+#[async_trait]
+pub trait CronActionExecutorPort: Send + Sync {
+    /// Returns `Ok(Some(summary))` when a specialized domain pipeline handled the Cron job, or `Ok(None)` to use the default LLM flow.
+    async fn try_execute_pipeline(&self, job: &CronJobSpec) -> CoreResult<Option<String>>;
 }

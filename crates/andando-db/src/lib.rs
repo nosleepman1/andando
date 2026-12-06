@@ -38,9 +38,9 @@ mod tests {
 
     use andando_core::{
         ActionKind, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus, AutonomyTier,
-        CronJobSpec, CronRepositoryPort, CronRunRecord, CronRunRepositoryPort,
-        DeviceRepositoryPort, ModelProviderId, PairedDevice, SecretVaultPort, TokenUsageRecord,
-        UsageRepositoryPort,
+        ChatMessageRecord, ChatSession, ChatSessionRepositoryPort, CronJobSpec, CronRepositoryPort,
+        CronRunRecord, CronRunRepositoryPort, DeviceRepositoryPort, ModelProviderId, PairedDevice,
+        SecretVaultPort, TokenUsageRecord, UsageRepositoryPort,
     };
 
     use super::*;
@@ -188,5 +188,35 @@ mod tests {
         assert_eq!(runs.len(), 2);
         assert_eq!(runs[0].id, run2.id);
         assert_eq!(runs[1].id, run1.id);
+
+        // Chat sessions lifecycle
+        let session = ChatSession::new("NestJS AWS Pipeline", "fullstack-coder");
+        let msg = ChatMessageRecord {
+            id: Uuid::new_v4().to_string(),
+            role: "user".into(),
+            content: "Build ECS pipeline".into(),
+            model: None,
+            reasoning_content: None,
+            tokens: 0,
+            cost_usd: 0.0,
+            latency_ms: 0,
+            workspace_dir: None,
+            written_files: Vec::new(),
+            created_at: Utc::now(),
+        };
+        let updated_session = session.with_appended_messages(vec![msg]);
+        store
+            .save_chat_session(&updated_session)
+            .expect("save chat session");
+        let summaries = store.list_chat_sessions().expect("list chat sessions");
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].message_count, 1);
+        assert!(store
+            .get_chat_session(&updated_session.id)
+            .expect("get session")
+            .is_some());
+        assert!(store
+            .delete_chat_session(&updated_session.id)
+            .expect("delete session"));
     }
 }
