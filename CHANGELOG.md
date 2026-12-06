@@ -4,6 +4,15 @@ All notable changes to **Andando** are documented in this file, adhering to [Sem
 
 ---
 
+## [1.2.0] - 2026-12-06
+
+### Added
+- **Persistent SQLite Chat Sessions (`ChatSession` + PC ↔ Mobile Sync)**: All Agent Studio conversations are saved automatically in SQLite (`chat_sessions`), listed via `GET /api/v1/chat/sessions`, resumable across Desktop & Smartphone PWA without sending full history from the client, and archivable in 1 click directly into Second Brain RAG memory (`POST /api/v1/chat/sessions/:id/archive-to-memory`).
+- **Real Domain Pipeline Cron Executor (`CronActionExecutorPort`)**: Scheduled 24/7 Crons execute Andando's native Rust engines (`WebsiteRedesignAuditor`, `CareerOpportunityMatcher`, `NewsToEditorialStudio`, `VpsSshOperator`) automatically when target URLs or SSH credentials are configured.
+- **Bidirectional Telegram ChatOps Bot**: Added `andando_api::telegram_bot` with background long-polling in `andando-daemon` strictly locked to `TELEGRAM_CHAT_ID`, supporting `/status`, `/approvals`, `/approve <id>`, `/reject <id>`, `/vps`, and `/ask <prompt>` (never bypassing `RedRestricted` double confirmation), plus `/api/v1/telegram/command` and `andando telegram-cmd`.
+
+---
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

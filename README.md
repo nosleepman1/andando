@@ -4,7 +4,7 @@
 
 **Lightweight Rust Personal AI Agent OS — Walk Together with Autonomous, Safe, Multi-Model Agents**
 
-[![Release: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-brightgreen.svg)](./CHANGELOG.md)
+[![Release: v1.2.0](https://img.shields.io/badge/Release-v1.2.0-brightgreen.svg)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
 [![Tauri v2](https://img.shields.io/badge/Desktop-Tauri%20v2-24C8DB.svg)](https://v2.tauri.app/)
@@ -147,6 +147,7 @@ docker exec andando-daemon andando pair
 - [x] **Phase 3 — Autonomous Growth, Career, Editorial Studio & VPS Kit**: SSRF-safe parallel prospect website redesign auditor (`/100` scoring + tailored outreach), RSS career/freelance stack matcher, cron-ready Tech News → Markdown blog article & guarded LinkedIn `/v2/ugcPosts` publisher, plus hardened multi-stage VPS Docker deployment.
 - [x] **Phase 4 (`v1.0.0`) — Hybrid RAG Memory, Live WebSocket Streaming & Multi-OS Release**: Persistent Second Brain (`andando-memory`, `0.65 * BM25 + 0.35 * cosine`), local Markdown folder ingestion, automatic RAG & repository manifest context injection, token-by-token WebSocket streaming (`AgentTokenDelta`), 1-click auto-dispatch on approvals, `Memory & RAG` UI tab, `CHANGELOG.md`, and multi-OS GitHub Release pipeline.
 - [x] **Phase 5 (`v1.1.0`) — Autonomous 24/7 Operations & Multi-Channel Push Alerts**: Persistent `cron_runs` execution audit trail, RAG-aware autonomous Cron scheduler, 1-click starter mission pack (`POST /api/v1/crons/presets`), Telegram Bot + SSRF-safe Webhook (`Discord`/`Slack`/`ntfy`) push alerts, WebSocket `?token=<jwt>` & `X-Andando-Admin-Key` VPS CLI hardening, and live UI event notifications.
+- [x] **Phase 6 (`v1.2.0`) — Persistent Chat Sessions, Bidirectional Telegram ChatOps & Real Pipeline Crons**: SQLite `chat_sessions` continuity across PC & Mobile PWA + 1-click *Save to RAG*, `DomainPipelineCronExecutor` wiring Crons directly into Growth/Content/DevOps engines, and authenticated 2-way Telegram ChatOps (`/status`, `/approvals`, `/approve`, `/vps`, `/ask`).
 
 See [docs/ARCHITECTURE_AND_ROADMAP.md](./docs/ARCHITECTURE_AND_ROADMAP.md), [CHANGELOG.md](./CHANGELOG.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [SECURITY.md](./SECURITY.md) for full specifications.
 
