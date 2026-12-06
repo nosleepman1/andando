@@ -386,3 +386,44 @@ pub struct MemorySearchHit {
     pub entry: MemoryEntry,
     pub score: f32,
 }
+
+/// Immutable audit record of an autonomous or manually triggered Cron execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CronRunRecord {
+    pub id: String,
+    pub job_id: String,
+    pub job_name: String,
+    pub agent_slug: String,
+    pub action_kind: ActionKind,
+    pub status: String,
+    pub summary_preview: String,
+    pub duration_ms: u64,
+    pub ran_at: DateTime<Utc>,
+}
+
+impl CronRunRecord {
+    /// Creates a new [`CronRunRecord`] safely bounding `summary_preview` to 500 characters.
+    #[must_use]
+    pub fn new(
+        job_id: impl Into<String>,
+        job_name: impl Into<String>,
+        agent_slug: impl Into<String>,
+        action_kind: ActionKind,
+        status: impl Into<String>,
+        summary: &str,
+        duration_ms: u64,
+    ) -> Self {
+        let preview: String = summary.trim().chars().take(500).collect();
+        Self {
+            id: Uuid::new_v4().to_string(),
+            job_id: job_id.into(),
+            job_name: job_name.into(),
+            agent_slug: agent_slug.into(),
+            action_kind,
+            status: status.into(),
+            summary_preview: preview,
+            duration_ms,
+            ran_at: Utc::now(),
+        }
+    }
+}

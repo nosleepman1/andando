@@ -38,8 +38,9 @@ mod tests {
 
     use andando_core::{
         ActionKind, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus, AutonomyTier,
-        CronJobSpec, CronRepositoryPort, DeviceRepositoryPort, ModelProviderId, PairedDevice,
-        SecretVaultPort, TokenUsageRecord, UsageRepositoryPort,
+        CronJobSpec, CronRepositoryPort, CronRunRecord, CronRunRepositoryPort,
+        DeviceRepositoryPort, ModelProviderId, PairedDevice, SecretVaultPort, TokenUsageRecord,
+        UsageRepositoryPort,
     };
 
     use super::*;
@@ -160,5 +161,32 @@ mod tests {
         assert!(store.is_device_active("dev-iphone-1").expect("active"));
         assert!(store.revoke_device("dev-iphone-1").expect("revoke"));
         assert!(!store.is_device_active("dev-iphone-1").expect("revoked"));
+
+        // Cron runs audit history
+        let run1 = CronRunRecord::new(
+            &job.id,
+            &job.name,
+            &job.agent_slug,
+            ActionKind::AuditWebsite,
+            "executed_auto",
+            "First run completed.",
+            120,
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let run2 = CronRunRecord::new(
+            &job.id,
+            &job.name,
+            &job.agent_slug,
+            ActionKind::AuditWebsite,
+            "queued_for_approval",
+            "Second run queued.",
+            240,
+        );
+        store.record_cron_run(&run1).expect("record run1");
+        store.record_cron_run(&run2).expect("record run2");
+        let runs = store.list_cron_runs(10).expect("list cron runs");
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].id, run2.id);
+        assert_eq!(runs[1].id, run1.id);
     }
 }

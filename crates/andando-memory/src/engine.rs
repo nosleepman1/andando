@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use chrono::Utc;
 use reqwest::Client;
 use serde_json::{json, Value};
@@ -11,6 +12,7 @@ use uuid::Uuid;
 
 use andando_core::{
     CoreError, CoreResult, MemoryCategory, MemoryEntry, MemoryRepositoryPort, MemorySearchHit,
+    RagContextProviderPort,
 };
 
 use crate::ingestor::{chunk_markdown_document, collect_local_documents};
@@ -199,5 +201,12 @@ impl HybridMemoryEngine {
         } else {
             Some(vec)
         }
+    }
+}
+
+#[async_trait]
+impl RagContextProviderPort for HybridMemoryEngine {
+    async fn retrieve_context(&self, query: &str, limit: usize) -> CoreResult<Option<String>> {
+        self.build_rag_context(query, limit).await
     }
 }

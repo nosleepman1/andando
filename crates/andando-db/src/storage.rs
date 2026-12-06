@@ -6,8 +6,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use andando_core::{
     ApprovalRepositoryPort, ApprovalRequest, CoreError, CoreResult, CronJobSpec,
-    CronRepositoryPort, DeviceRepositoryPort, MaskedSecret, MemoryEntry, MemoryRepositoryPort,
-    PairedDevice, SecretVaultPort, TokenUsageRecord, UsageRepositoryPort, UsageSummary,
+    CronRepositoryPort, CronRunRecord, CronRunRepositoryPort, DeviceRepositoryPort, MaskedSecret,
+    MemoryEntry, MemoryRepositoryPort, PairedDevice, SecretVaultPort, TokenUsageRecord,
+    UsageRepositoryPort, UsageSummary,
 };
 
 use crate::crypto::{mask_secret_preview, Aes256GcmCipher};
@@ -57,6 +58,13 @@ CREATE TABLE IF NOT EXISTS knowledge_memories (
     category        TEXT NOT NULL,
     payload_json    TEXT NOT NULL,
     created_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cron_runs (
+    id              TEXT PRIMARY KEY NOT NULL,
+    job_id          TEXT NOT NULL,
+    payload_json    TEXT NOT NULL,
+    ran_at          TEXT NOT NULL
 );
 "#;
 
@@ -500,5 +508,40 @@ impl MemoryRepositoryPort for SqliteStore {
             .execute("DELETE FROM knowledge_memories WHERE id = ?1", params![id])
             .map_err(|e| CoreError::StorageFailure(format!("memory delete error: {e}")))?;
         Ok(affected > 0)
+    }
+}
+
+impl CronRunRepositoryPort for SqliteStore {
+    fn record_cron_run(&self, run: &CronRunRecord) -> CoreResult<()> {
+        let payload = serde_json::to_string(run)
+            .map_err(|e| CoreError::StorageFailure(format!("cron run serialize error: {e}")))?;
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "INSERT INTO cron_runs (id, job_id, payload_json, ran_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![run.id, run.job_id, payload, run.ran_at.to_rfc3339()],
+        )
+        .map_err(|e| CoreError::StorageFailure(format!("cron run insert error: {e}")))?;
+        Ok(())
+    }
+
+    fn list_cron_runs(&self, limit: usize) -> CoreResult<Vec<CronRunRecord>> {
+        let bounded = i64::try_from(limit.clamp(1, 200)).unwrap_or(50);
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM cron_runs ORDER BY ran_at DESC LIMIT ?1")
+            .map_err(|e| CoreError::StorageFailure(format!("cron runs prepare error: {e}")))?;
+        let rows = stmt
+            .query_map(params![bounded], |row| row.get::<_, String>(0))
+            .map_err(|e| CoreError::StorageFailure(format!("cron runs query error: {e}")))?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let raw = row.map_err(|e| CoreError::StorageFailure(format!("cron run row: {e}")))?;
+            let item: CronRunRecord = serde_json::from_str(&raw)
+                .map_err(|e| CoreError::StorageFailure(format!("cron run parse: {e}")))?;
+            out.push(item);
+        }
+        Ok(out)
     }
 }

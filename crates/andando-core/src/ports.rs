@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use crate::error::CoreResult;
 use crate::models::{
     AgentProfile, ApprovalRequest, CompletionRequest, CompletionResponse, CronJobSpec,
-    MaskedSecret, MemoryEntry, PairedDevice, ProviderHealth, SkillDefinition, TokenUsageRecord,
-    UsageSummary,
+    CronRunRecord, MaskedSecret, MemoryEntry, PairedDevice, ProviderHealth, SkillDefinition,
+    TokenUsageRecord, UsageSummary,
 };
 
 /// Outbound port implemented by every LLM backend (`DeepSeek`, `Gemini`, `Ollama`, or test mocks).
@@ -106,4 +106,28 @@ pub trait MemoryRepositoryPort: Send + Sync {
     fn list_memories(&self) -> CoreResult<Vec<MemoryEntry>>;
     /// Deletes a memory entry by unique ID.
     fn delete_memory(&self, id: &str) -> CoreResult<bool>;
+}
+
+/// Persistence port for persistent Cron execution audit records.
+pub trait CronRunRepositoryPort: Send + Sync {
+    /// Appends an immutable [`CronRunRecord`] to the audit history.
+    fn record_cron_run(&self, run: &CronRunRecord) -> CoreResult<()>;
+    /// Lists recent Cron executions ordered newest-first up to `limit`.
+    fn list_cron_runs(&self, limit: usize) -> CoreResult<Vec<CronRunRecord>>;
+}
+
+/// Outbound push notification port (Telegram Bot, Discord/Slack/ntfy Webhooks, etc.).
+#[async_trait]
+pub trait AlertChannelPort: Send + Sync {
+    /// Canonical identifier of the delivery channel (`"telegram"`, `"webhook"`, `"multi_channel"`).
+    fn channel_name(&self) -> &'static str;
+    /// Delivers a concise alert notification.
+    async fn send_alert(&self, title: &str, body: &str) -> CoreResult<()>;
+}
+
+/// Outbound Second Brain retrieval port injected into autonomous agents and crons.
+#[async_trait]
+pub trait RagContextProviderPort: Send + Sync {
+    /// Retrieves formatted long-term knowledge context matching `query`.
+    async fn retrieve_context(&self, query: &str, limit: usize) -> CoreResult<Option<String>>;
 }
