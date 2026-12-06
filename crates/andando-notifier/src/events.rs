@@ -28,6 +28,12 @@ pub enum SystemEvent {
         approved: bool,
         timestamp: DateTime<Utc>,
     },
+    CronExecuted {
+        job_id: String,
+        job_name: String,
+        status: String,
+        timestamp: DateTime<Utc>,
+    },
 }
 
 #[derive(Clone)]
