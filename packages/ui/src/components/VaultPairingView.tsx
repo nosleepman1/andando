@@ -1,5 +1,10 @@
 import React, { useState } from "react";
-import type { MaskedSecret, PairedDevice, PairingInitResponse } from "../types";
+import type {
+  AlertFanoutResult,
+  MaskedSecret,
+  PairedDevice,
+  PairingInitResponse,
+} from "../types";
 import { QrMatrix } from "./QrMatrix";
 
 interface VaultPairingViewProps {
@@ -10,15 +15,26 @@ interface VaultPairingViewProps {
   readonly onGeneratePairingQr: () => Promise<PairingInitResponse>;
   readonly onPairWithCode: (code: string, deviceName: string) => Promise<void>;
   readonly onRevokeDevice: (id: string) => Promise<void>;
+  readonly onTestNotifications: () => Promise<readonly AlertFanoutResult[]>;
 }
 
 const RECOMMENDED_KEYS = [
   "DEEPSEEK_API_KEY",
   "GEMINI_API_KEY",
   "OLLAMA_BASE_URL",
-  "GITHUB_TOKEN",
-  "VPS_SSH_PRIVATE_KEY",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_CHAT_ID",
+  "ALERT_WEBHOOK_URL",
+  "SMTP_HOST",
+  "SMTP_USERNAME",
   "SMTP_PASSWORD",
+  "REPORT_RECIPIENT_EMAIL",
+  "GITHUB_TOKEN",
+  "LINKEDIN_ACCESS_TOKEN",
+  "LINKEDIN_AUTHOR_URN",
+  "VPS_SSH_HOST",
+  "VPS_SSH_USER",
+  "VPS_SSH_PRIVATE_KEY",
 ];
 
 export function VaultPairingView({
@@ -29,12 +45,17 @@ export function VaultPairingView({
   onGeneratePairingQr,
   onPairWithCode,
   onRevokeDevice,
+  onTestNotifications,
 }: VaultPairingViewProps): React.ReactElement {
   const [secretKey, setSecretKey] = useState<string>(RECOMMENDED_KEYS[0]);
   const [secretVal, setSecretVal] = useState<string>("");
   const [pairing, setPairing] = useState<PairingInitResponse | null>(null);
   const [pairCodeInput, setPairCodeInput] = useState<string>("");
   const [deviceNameInput, setDeviceNameInput] = useState<string>("My Smartphone");
+  const [alertResults, setAlertResults] = useState<readonly AlertFanoutResult[] | null>(
+    null
+  );
+  const [testingAlerts, setTestingAlerts] = useState<boolean>(false);
 
   const handleStoreSecret = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -53,6 +74,15 @@ export function VaultPairingView({
     if (!pairCodeInput.trim()) return;
     await onPairWithCode(pairCodeInput.trim(), deviceNameInput.trim() || "Mobile PWA");
     setPairCodeInput("");
+  };
+
+  const handleTestPushAlerts = async (): Promise<void> => {
+    setTestingAlerts(true);
+    try {
+      setAlertResults(await onTestNotifications());
+    } finally {
+      setTestingAlerts(false);
+    }
   };
 
   return (
@@ -173,6 +203,45 @@ export function VaultPairingView({
               )}
             </div>
           ))}
+        </div>
+
+        <hr />
+
+        <div className="andando-stack">
+          <h4>Push Alert Channels Verification</h4>
+          <p className="andando-subtle">
+            Store <code>TELEGRAM_BOT_TOKEN</code> + <code>TELEGRAM_CHAT_ID</code>,{" "}
+            <code>ALERT_WEBHOOK_URL</code>, or SMTP credentials in the Vault, then test delivery.
+          </p>
+          <button
+            type="button"
+            className="andando-btn"
+            disabled={testingAlerts}
+            onClick={() => void handleTestPushAlerts()}
+          >
+            {testingAlerts
+              ? "Sending test alerts..."
+              : "Test Push Alerts (Telegram / Webhook / SMTP)"}
+          </button>
+          {alertResults && (
+            <div className="andando-stack">
+              {alertResults.map((res) => (
+                <div key={res.channel} className="andando-provider-item">
+                  <div>
+                    <strong>{res.channel}</strong>
+                    <div className="andando-subtle">{res.detail}</div>
+                  </div>
+                  <span
+                    className={`andando-badge ${
+                      res.delivered ? "andando-badge-green" : "andando-badge-orange"
+                    }`}
+                  >
+                    {res.delivered ? "Delivered" : "Not configured / Error"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import type { ActionKind, AgentProfile, CronJobSpec } from "../types";
+import type { ActionKind, AgentProfile, CronJobSpec, CronRunRecord } from "../types";
 
 interface CronsViewProps {
   readonly crons: readonly CronJobSpec[];
+  readonly cronRuns: readonly CronRunRecord[];
   readonly agents: readonly AgentProfile[];
   readonly onCreate: (input: {
     name: string;
@@ -12,6 +13,7 @@ interface CronsViewProps {
     prompt_payload: string;
     send_email_report: boolean;
   }) => Promise<void>;
+  readonly onInstallPresets: () => Promise<number>;
   readonly onToggle: (id: string, enabled: boolean) => Promise<void>;
   readonly onTriggerNow: (id: string) => Promise<void>;
 }
@@ -64,8 +66,10 @@ const PRESETS: ReadonlyArray<{
 
 export function CronsView({
   crons,
+  cronRuns,
   agents,
   onCreate,
+  onInstallPresets,
   onToggle,
   onTriggerNow,
 }: CronsViewProps): React.ReactElement {
@@ -101,8 +105,34 @@ export function CronsView({
     setStatusMsg("Scheduled job saved.");
   };
 
+  const handleInstallStarters = async (): Promise<void> => {
+    setStatusMsg(null);
+    const count = await onInstallPresets();
+    setStatusMsg(
+      count > 0
+        ? `Installed ${count} autonomous 24/7 starter Cron mission(s).`
+        : "All 4 built-in starter Cron missions are already installed."
+    );
+  };
+
   return (
     <div className="andando-stack">
+      <div className="andando-card andando-row-between">
+        <div>
+          <h3>Autonomous 24/7 Starter Pack</h3>
+          <p className="andando-subtle">
+            One-click setup for Nightly VPS Audit, Morning Editorial, Polyglot Job Radar, and Weekly SMB Website Scanner.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="andando-btn andando-btn-primary"
+          onClick={() => void handleInstallStarters()}
+        >
+          Install 4 Autonomous Starter Crons
+        </button>
+      </div>
+
       <form className="andando-card andando-stack" onSubmit={handleSubmit}>
         <div className="andando-row-between">
           <h3>Schedule Autonomous Cron Mission</h3>
@@ -217,6 +247,41 @@ export function CronsView({
             </div>
           </article>
         ))}
+      </section>
+
+      <section className="andando-card andando-stack">
+        <h3>Recent Cron Execution History</h3>
+        {cronRuns.length === 0 ? (
+          <div className="andando-subtle">
+            No autonomous runs recorded yet. Trigger a Cron job or wait for its next schedule.
+          </div>
+        ) : (
+          cronRuns.map((run) => (
+            <article key={run.id} className="andando-card andando-stack">
+              <div className="andando-row-between">
+                <div>
+                  <strong>{run.job_name}</strong>
+                  <div className="andando-subtle">
+                    Agent: <code>{run.agent_slug}</code> • {run.duration_ms}ms •{" "}
+                    {new Date(run.ran_at).toLocaleString()}
+                  </div>
+                </div>
+                <span
+                  className={`andando-badge ${
+                    run.status === "executed_auto"
+                      ? "andando-badge-green"
+                      : run.status === "queued_for_approval"
+                      ? "andando-badge-orange"
+                      : "andando-badge-red"
+                  }`}
+                >
+                  {run.status}
+                </span>
+              </div>
+              <pre className="andando-output">{run.summary_preview}</pre>
+            </article>
+          ))
+        )}
       </section>
     </div>
   );

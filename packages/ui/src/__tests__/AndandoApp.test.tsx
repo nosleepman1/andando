@@ -13,7 +13,7 @@ describe("@andando/ui shared cockpit", () => {
       if (url.endsWith("/api/v1/health")) {
         data = {
           app: "andando",
-          version: "1.0.0",
+          version: "1.1.0",
           mode: "local",
           providers: [
             {
@@ -59,6 +59,19 @@ describe("@andando/ui shared cockpit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vault & QR" }));
     expect(
       screen.getByText("AES-256-GCM Encrypted Secret Vault")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Test Push Alerts (Telegram / Webhook / SMTP)",
+      })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Crons" }));
+    expect(
+      screen.getByRole("button", { name: "Install 4 Autonomous Starter Crons" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Recent Cron Execution History")
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Polyglot Coder" }));

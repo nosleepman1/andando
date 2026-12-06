@@ -15,6 +15,7 @@ import type {
   AgentProfile,
   ApprovalRequest,
   CronJobSpec,
+  CronRunRecord,
   MaskedSecret,
   MemoryEntry,
   PairedDevice,
@@ -60,10 +61,12 @@ export function AndandoApp({
   const [skills, setSkills] = useState<readonly SkillDefinition[]>([]);
   const [agents, setAgents] = useState<readonly AgentProfile[]>([]);
   const [crons, setCrons] = useState<readonly CronJobSpec[]>([]);
+  const [cronRuns, setCronRuns] = useState<readonly CronRunRecord[]>([]);
   const [approvals, setApprovals] = useState<readonly ApprovalRequest[]>([]);
   const [memories, setMemories] = useState<readonly MemoryEntry[]>([]);
   const [secrets, setSecrets] = useState<readonly MaskedSecret[]>([]);
   const [devices, setDevices] = useState<readonly PairedDevice[]>([]);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const client = new AndandoApiClient(endpoint);
@@ -77,11 +80,12 @@ export function AndandoApp({
 
     try {
       setSyncError(null);
-      const [h, sk, ag, cr, ap, mem, sec, dev] = await Promise.all([
+      const [h, sk, ag, cr, runs, ap, mem, sec, dev] = await Promise.all([
         api.getHealth(),
         api.listSkills(),
         api.listAgents(),
         api.listCrons(),
+        api.listCronRuns(20),
         api.listApprovals(),
         api.listMemories(),
         api.listSecrets(),
@@ -91,6 +95,7 @@ export function AndandoApp({
       setSkills(sk);
       setAgents(ag);
       setCrons(cr);
+      setCronRuns(runs);
       setApprovals(ap);
       setMemories(mem);
       setSecrets(sec);
@@ -107,6 +112,65 @@ export function AndandoApp({
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (typeof WebSocket === "undefined") return;
+    const baseUrl = (activeProfile === "local" ? defaultLocalUrl : remoteUrl).replace(
+      /\/+$/,
+      ""
+    );
+    const wsBase = baseUrl.replace(/^http/, "ws");
+    const wsTarget = deviceToken
+      ? `${wsBase}/api/v1/ws?token=${encodeURIComponent(deviceToken)}`
+      : `${wsBase}/api/v1/ws`;
+
+    let socket: WebSocket | null = null;
+    try {
+      socket = new WebSocket(wsTarget);
+      socket.onmessage = (ev) => {
+        try {
+          const payload = JSON.parse(String(ev.data)) as {
+            event?: string;
+            title?: string;
+            job_name?: string;
+            status?: string;
+            agent_slug?: string;
+            model?: string;
+            approved?: boolean;
+          };
+          if (payload.event === "approval_queued") {
+            setLiveNotice(`Approval required: ${payload.title ?? "Queued action"}`);
+            void refreshAll();
+          } else if (payload.event === "approval_decided") {
+            setLiveNotice(
+              `Approval ${payload.approved ? "approved" : "rejected"} by operator.`
+            );
+            void refreshAll();
+          } else if (payload.event === "cron_executed") {
+            setLiveNotice(
+              `Cron "${payload.job_name ?? "mission"}" finished (${payload.status ?? "done"}).`
+            );
+            void refreshAll();
+          } else if (payload.event === "agent_completed") {
+            setLiveNotice(
+              `Agent ${payload.agent_slug ?? "assistant"} completed (${payload.model ?? "model"}).`
+            );
+            void refreshAll();
+          }
+        } catch {
+          // ignore malformed WS frames
+        }
+      };
+    } catch {
+      // ignore offline WS connection attempts
+    }
+
+    return () => {
+      if (socket) {
+        socket.close();
+      }
+    };
+  }, [activeProfile, defaultLocalUrl, remoteUrl, deviceToken, refreshAll]);
 
   const navItems: ReadonlyArray<{ readonly id: NavTab; readonly label: string }> = [
     { id: "cockpit", label: "Cockpit" },
@@ -194,6 +258,19 @@ export function AndandoApp({
           <div role="status" className="andando-alert andando-alert-orange">
             Engine offline or unreachable ({syncError}). Start{" "}
             <code>cargo run -p andando-daemon</code> or verify your VPS URL.
+          </div>
+        )}
+
+        {liveNotice && (
+          <div role="status" className="andando-alert andando-alert-green andando-row-between">
+            <span>{liveNotice}</span>
+            <button
+              type="button"
+              className="andando-btn andando-btn-sm"
+              onClick={() => setLiveNotice(null)}
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -305,10 +382,16 @@ export function AndandoApp({
         {tab === "crons" && (
           <CronsView
             crons={crons}
+            cronRuns={cronRuns}
             agents={agents}
             onCreate={async (input) => {
               await client.createCron(input);
               await refreshAll();
+            }}
+            onInstallPresets={async () => {
+              const added = await client.installStarterCrons();
+              await refreshAll();
+              return added.length;
             }}
             onToggle={async (id, enabled) => {
               await client.toggleCron(id, enabled);
@@ -357,6 +440,7 @@ export function AndandoApp({
               await client.revokeDevice(id);
               await refreshAll();
             }}
+            onTestNotifications={() => client.testNotifications()}
           />
         )}
       </main>

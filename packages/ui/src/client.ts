@@ -1,11 +1,13 @@
 import type {
   ActionKind,
   AgentProfile,
+  AlertFanoutResult,
   ApiEnvelope,
   ApprovalRequest,
   ChatExecuteRequest,
   ChatExecuteResponse,
   CronJobSpec,
+  CronRunRecord,
   EditorialBundle,
   EngineeringRunReport,
   FrameworkStack,
@@ -354,8 +356,32 @@ export class AndandoApiClient {
     );
   }
 
+  public listCronRuns(limit = 20): Promise<readonly CronRunRecord[]> {
+    return this.request<readonly CronRunRecord[]>(
+      `/api/v1/crons/runs?limit=${encodeURIComponent(String(limit))}`
+    );
+  }
+
+  public installStarterCrons(): Promise<readonly CronJobSpec[]> {
+    return this.request<readonly CronJobSpec[]>("/api/v1/crons/presets", {
+      method: "POST",
+    });
+  }
+
+  public testNotifications(): Promise<readonly AlertFanoutResult[]> {
+    return this.request<readonly AlertFanoutResult[]>(
+      "/api/v1/notifications/test",
+      {
+        method: "POST",
+      }
+    );
+  }
+
   public wsUrl(): string {
     const wsBase = this.config.baseUrl.replace(/^http/, "ws");
+    if (this.config.token) {
+      return `${wsBase}/api/v1/ws?token=${encodeURIComponent(this.config.token)}`;
+    }
     return `${wsBase}/api/v1/ws`;
   }
 }

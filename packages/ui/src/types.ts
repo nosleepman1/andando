@@ -337,3 +337,21 @@ export interface MemorySearchHit {
   readonly entry: MemoryEntry;
   readonly score: number;
 }
+
+export interface CronRunRecord {
+  readonly id: string;
+  readonly job_id: string;
+  readonly job_name: string;
+  readonly agent_slug: string;
+  readonly action_kind: ActionKind;
+  readonly status: string;
+  readonly summary_preview: string;
+  readonly duration_ms: number;
+  readonly ran_at: string;
+}
+
+export interface AlertFanoutResult {
+  readonly channel: string;
+  readonly delivered: boolean;
+  readonly detail: string;
+}
