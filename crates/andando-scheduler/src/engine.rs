@@ -9,9 +9,9 @@ use tracing::{info, warn};
 
 use andando_core::{
     ActionKind, AlertChannelPort, ApprovalRepositoryPort, ApprovalRequest, AutonomyTier,
-    CompletionRequest, CoreError, CoreResult, CronJobSpec, CronRepositoryPort, CronRunRecord,
-    CronRunRepositoryPort, EmailNotifierPort, RagContextProviderPort, RoutingPreference,
-    SafetyPolicy,
+    CompletionRequest, CoreError, CoreResult, CronActionExecutorPort, CronJobSpec,
+    CronRepositoryPort, CronRunRecord, CronRunRepositoryPort, EmailNotifierPort,
+    RagContextProviderPort, RoutingPreference, SafetyPolicy,
 };
 use andando_llm::MultiModelRouter;
 use andando_skills::FileSystemSkillRegistry;
@@ -53,6 +53,7 @@ pub struct SchedulerEngine {
     run_repo: Option<Arc<dyn CronRunRepositoryPort>>,
     rag_provider: Option<Arc<dyn RagContextProviderPort>>,
     alert_channel: Option<Arc<dyn AlertChannelPort>>,
+    action_executor: Option<Arc<dyn CronActionExecutorPort>>,
 }
 
 impl SchedulerEngine {
@@ -75,6 +76,7 @@ impl SchedulerEngine {
             run_repo: None,
             rag_provider: None,
             alert_channel: None,
+            action_executor: None,
         }
     }
 
@@ -99,6 +101,13 @@ impl SchedulerEngine {
         self
     }
 
+    /// Attaches a [`CronActionExecutorPort`] so Crons execute real domain pipelines before falling back to LLM prompts.
+    #[must_use]
+    pub fn with_action_executor(mut self, executor: Arc<dyn CronActionExecutorPort>) -> Self {
+        self.action_executor = Some(executor);
+        self
+    }
+
     pub fn register_job(&self, spec: CronJobSpec) -> CoreResult<CronJobSpec> {
         let _ = parse_flexible_cron(&spec.cron_expression)?;
         self.cron_repo.save_job(&spec)?;
@@ -112,6 +121,40 @@ impl SchedulerEngine {
             .ok_or_else(|| CoreError::NotFound(format!("cron job '{job_id}' not found")))?;
 
         let started = Instant::now();
+
+        if let Some(ref executor) = self.action_executor {
+            match executor.try_execute_pipeline(&job).await {
+                Ok(Some(pipeline_output)) => {
+                    let agent_label = job.agent_slug.clone();
+                    return self
+                        .finalize_dispatch(
+                            job,
+                            agent_label,
+                            "domain-pipeline",
+                            pipeline_output,
+                            started,
+                        )
+                        .await;
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
+                    if let Some(ref repo) = self.run_repo {
+                        let _ = repo.record_cron_run(&CronRunRecord::new(
+                            &job.id,
+                            &job.name,
+                            &job.agent_slug,
+                            job.action_kind,
+                            "failed",
+                            &err.to_string(),
+                            elapsed_ms,
+                        ));
+                    }
+                    return Err(err);
+                }
+            }
+        }
+
         let (agent, _applied_skills, mut system_prompt) = self
             .skills_registry
             .compose_agent_prompt(&job.agent_slug, &[])?;
@@ -155,11 +198,29 @@ impl SchedulerEngine {
             }
         };
 
+        self.finalize_dispatch(
+            job,
+            agent.name,
+            &completion.model,
+            completion.content,
+            started,
+        )
+        .await
+    }
+
+    async fn finalize_dispatch(
+        &self,
+        job: CronJobSpec,
+        agent_display_name: String,
+        model_label: &str,
+        content: String,
+        started: Instant,
+    ) -> CoreResult<CronDispatchOutcome> {
         let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
         let updated_job = job.with_recorded_run(Utc::now());
         self.cron_repo.save_job(&updated_job)?;
 
-        let preview: String = completion.content.trim().chars().take(320).collect();
+        let preview: String = content.trim().chars().take(320).collect();
         let tier = self.safety_policy.evaluate(job.action_kind);
         match tier {
             AutonomyTier::GreenAuto => {
@@ -169,9 +230,9 @@ impl SchedulerEngine {
                     let html = format!(
                         "<h2>{}</h2><p><strong>Agent:</strong> {} ({})</p><pre>{}</pre>",
                         html_escape_minimal(&job.name),
-                        html_escape_minimal(&agent.name),
-                        completion.model,
-                        html_escape_minimal(&completion.content)
+                        html_escape_minimal(&agent_display_name),
+                        model_label,
+                        html_escape_minimal(&content)
                     );
                     if self
                         .email_notifier
@@ -194,12 +255,12 @@ impl SchedulerEngine {
                         &job.agent_slug,
                         job.action_kind,
                         "executed_auto",
-                        &completion.content,
+                        &content,
                         elapsed_ms,
                     ));
                 }
                 Ok(CronDispatchOutcome::ExecutedAuto {
-                    output: completion.content,
+                    output: content,
                     email_sent,
                 })
             }
@@ -209,7 +270,7 @@ impl SchedulerEngine {
                     job.agent_slug.clone(),
                     job.action_kind,
                     tier,
-                    completion.content.clone(),
+                    content.clone(),
                 );
                 let approval_id = pending.id.clone();
                 self.approval_repo.save_approval(&pending)?;
@@ -228,7 +289,7 @@ impl SchedulerEngine {
                         &job.agent_slug,
                         job.action_kind,
                         "queued_for_approval",
-                        &completion.content,
+                        &content,
                         elapsed_ms,
                     ));
                 }

@@ -31,8 +31,9 @@ mod tests {
 
     use andando_core::{
         ActionKind, AlertChannelPort, ApprovalRepositoryPort, AutonomyTier, CompletionRequest,
-        CompletionResponse, CoreResult, CronJobSpec, CronRunRepositoryPort, EmailNotifierPort,
-        LlmProviderPort, ModelProviderId, ProviderHealth, RagContextProviderPort, SafetyPolicy,
+        CompletionResponse, CoreResult, CronActionExecutorPort, CronJobSpec, CronRunRepositoryPort,
+        EmailNotifierPort, LlmProviderPort, ModelProviderId, ProviderHealth,
+        RagContextProviderPort, SafetyPolicy,
     };
     use andando_db::SqliteStore;
     use andando_llm::MultiModelRouter;
@@ -310,5 +311,59 @@ mod tests {
             }
         ));
         assert_eq!(store.list_approvals().expect("approvals").len(), 1);
+    }
+
+    struct StubPipelineExecutor;
+
+    #[async_trait]
+    impl CronActionExecutorPort for StubPipelineExecutor {
+        async fn try_execute_pipeline(&self, job: &CronJobSpec) -> CoreResult<Option<String>> {
+            Ok(Some(format!("Pipeline handled: {}", job.name)))
+        }
+    }
+
+    #[tokio::test]
+    async fn scheduler_prefers_domain_pipeline_executor_when_matched() {
+        let store = Arc::new(
+            SqliteStore::open_in_memory("scheduler_pipeline_master_secret_32b!").expect("db"),
+        );
+        let root = workspace_root();
+        let skills = Arc::new(
+            FileSystemSkillRegistry::new(root.join("skills"), root.join("agents")).expect("skills"),
+        );
+        let router = Arc::new(MultiModelRouter::new(Vec::new(), store.clone(), 5.0));
+        let mailer = Arc::new(CountingMailer {
+            sent: AtomicUsize::new(0),
+        });
+        let scheduler = SchedulerEngine::new(
+            store.clone(),
+            store.clone(),
+            skills,
+            router,
+            mailer,
+            SafetyPolicy::new(),
+        )
+        .with_run_repo(store.clone())
+        .with_action_executor(Arc::new(StubPipelineExecutor));
+
+        let job = CronJobSpec::new(
+            "Real Pipeline Website Scan",
+            "0 0 8 * * *",
+            "growth-prospector",
+            ActionKind::AuditWebsite,
+            "Audit https://acme.example.com",
+            false,
+        )
+        .expect("spec");
+        scheduler.register_job(job.clone()).expect("register");
+
+        let outcome = scheduler.dispatch_job(&job.id).await.expect("dispatch");
+        match outcome {
+            CronDispatchOutcome::ExecutedAuto { output, .. } => {
+                assert_eq!(output, "Pipeline handled: Real Pipeline Website Scan");
+            }
+            other => panic!("expected ExecutedAuto, got {other:?}"),
+        }
+        assert_eq!(store.list_cron_runs(5).expect("runs").len(), 1);
     }
 }
