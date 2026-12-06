@@ -17,20 +17,22 @@
 
 pub mod engine;
 
-pub use engine::{parse_flexible_cron, CronDispatchOutcome, SchedulerEngine};
+pub use engine::{
+    builtin_starter_missions, parse_flexible_cron, CronDispatchOutcome, SchedulerEngine,
+};
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
 
     use andando_core::{
-        ActionKind, ApprovalRepositoryPort, AutonomyTier, CompletionRequest, CompletionResponse,
-        CoreResult, CronJobSpec, EmailNotifierPort, LlmProviderPort, ModelProviderId,
-        ProviderHealth, SafetyPolicy,
+        ActionKind, AlertChannelPort, ApprovalRepositoryPort, AutonomyTier, CompletionRequest,
+        CompletionResponse, CoreResult, CronJobSpec, CronRunRepositoryPort, EmailNotifierPort,
+        LlmProviderPort, ModelProviderId, ProviderHealth, RagContextProviderPort, SafetyPolicy,
     };
     use andando_db::SqliteStore;
     use andando_llm::MultiModelRouter;
@@ -89,11 +91,145 @@ mod tests {
             .to_path_buf()
     }
 
+    struct CapturingRagLlm {
+        seen_system: Arc<Mutex<String>>,
+    }
+
+    #[async_trait]
+    impl LlmProviderPort for CapturingRagLlm {
+        fn provider_id(&self) -> ModelProviderId {
+            ModelProviderId::DeepSeek
+        }
+
+        async fn complete(&self, req: &CompletionRequest) -> CoreResult<CompletionResponse> {
+            if let Ok(mut guard) = self.seen_system.lock() {
+                *guard = req.system_prompt.clone();
+            }
+            Ok(CompletionResponse {
+                provider: ModelProviderId::DeepSeek,
+                model: "deepseek-chat".into(),
+                content: "Audit summary using RAG context.".into(),
+                reasoning_content: None,
+                prompt_tokens: 90,
+                completion_tokens: 45,
+                estimated_cost_usd: 0.0001,
+                latency_ms: 10,
+            })
+        }
+
+        async fn health_check(&self) -> ProviderHealth {
+            ProviderHealth {
+                provider: ModelProviderId::DeepSeek,
+                configured: true,
+                reachable: true,
+                detail: "capturing".into(),
+            }
+        }
+    }
+
+    struct StubRag;
+
+    #[async_trait]
+    impl RagContextProviderPort for StubRag {
+        async fn retrieve_context(
+            &self,
+            _query: &str,
+            _limit: usize,
+        ) -> CoreResult<Option<String>> {
+            Ok(Some(
+                "\n\n[LONG-TERM SECOND BRAIN MEMORY]\n- **My Stack**: Rust + NestJS + AWS".into(),
+            ))
+        }
+    }
+
+    struct CountingAlertChannel {
+        count: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl AlertChannelPort for CountingAlertChannel {
+        fn channel_name(&self) -> &'static str {
+            "mock_push"
+        }
+
+        async fn send_alert(&self, _title: &str, _body: &str) -> CoreResult<()> {
+            self.count.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
     #[test]
     fn parses_both_5_field_and_6_field_cron_expressions() {
         assert!(parse_flexible_cron("30 8 * * 1-5").is_ok());
         assert!(parse_flexible_cron("0 30 8 * * 1-5").is_ok());
         assert!(parse_flexible_cron("invalid cron").is_err());
+
+        let starters = builtin_starter_missions();
+        assert_eq!(starters.len(), 4);
+        for spec in starters {
+            assert!(parse_flexible_cron(&spec.cron_expression).is_ok());
+        }
+    }
+
+    #[tokio::test]
+    async fn scheduler_injects_rag_context_persists_run_history_and_sends_push_alert() {
+        let store = Arc::new(
+            SqliteStore::open_in_memory("scheduler_rag_hist_master_secret_32b!").expect("db"),
+        );
+        let root = workspace_root();
+        let skills = Arc::new(
+            FileSystemSkillRegistry::new(root.join("skills"), root.join("agents")).expect("skills"),
+        );
+        let seen_system = Arc::new(Mutex::new(String::new()));
+        let router = Arc::new(MultiModelRouter::new(
+            vec![Arc::new(CapturingRagLlm {
+                seen_system: Arc::clone(&seen_system),
+            })],
+            store.clone(),
+            5.0,
+        ));
+        let mailer = Arc::new(CountingMailer {
+            sent: AtomicUsize::new(0),
+        });
+        let alerts = Arc::new(CountingAlertChannel {
+            count: AtomicUsize::new(0),
+        });
+
+        let scheduler = SchedulerEngine::new(
+            store.clone(),
+            store.clone(),
+            skills,
+            router,
+            mailer,
+            SafetyPolicy::new(),
+        )
+        .with_run_repo(store.clone())
+        .with_rag_provider(Arc::new(StubRag))
+        .with_alert_channel(alerts.clone());
+
+        let job = CronJobSpec::new(
+            "RAG Cron Audit",
+            "0 0 9 * * *",
+            "growth-prospector",
+            ActionKind::ReadFeed,
+            "Match AWS Rust roles",
+            false,
+        )
+        .expect("spec");
+        scheduler.register_job(job.clone()).expect("register");
+
+        let outcome = scheduler.dispatch_job(&job.id).await.expect("dispatch");
+        assert!(matches!(outcome, CronDispatchOutcome::ExecutedAuto { .. }));
+        assert_eq!(alerts.count.load(Ordering::SeqCst), 1);
+
+        let captured = seen_system.lock().expect("lock").clone();
+        assert!(captured.contains("[LONG-TERM SECOND BRAIN MEMORY]"));
+        assert!(captured.contains("Rust + NestJS + AWS"));
+
+        let runs = store.list_cron_runs(10).expect("list runs");
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].job_id, job.id);
+        assert_eq!(runs[0].status, "executed_auto");
     }
 
     #[tokio::test]
