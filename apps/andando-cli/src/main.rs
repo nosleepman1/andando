@@ -96,6 +96,10 @@ enum Commands {
     },
     /// Send a test push alert across Telegram, Webhook, and SMTP channels.
     NotifyTest,
+    /// List persistent multi-turn Agent Studio conversations.
+    Sessions,
+    /// Execute a Telegram ChatOps command (`/status`, `/approvals`, `/approve <id>`, `/vps`, `/ask ...`).
+    TelegramCmd { command: String },
 }
 
 #[tokio::main]
@@ -362,6 +366,32 @@ async fn main() -> Result<()> {
             )
             .await?;
             println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::Sessions => {
+            let data = call_api(
+                &client,
+                "GET",
+                &format!("{base}/api/v1/chat/sessions"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::TelegramCmd { command } => {
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/telegram/command"),
+                &cli.token,
+                Some(json!({ "command": command })),
+            )
+            .await?;
+            if let Some(reply) = data["reply"].as_str() {
+                println!("{reply}");
+            } else {
+                println!("{}", serde_json::to_string_pretty(&data)?);
+            }
         }
     }
 

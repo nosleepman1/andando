@@ -23,16 +23,18 @@ andando-notifier.workspace = true
 andando-scheduler.workspace = true
 andando-skills.workspace = true
 axum.workspace = true
+async-trait.workspace = true
 chrono.workspace = true
 jsonwebtoken.workspace = true
 rand.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tower-http.workspace = true
+tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-async-trait.workspace = true
 tower.workspace = true
 

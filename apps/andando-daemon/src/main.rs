@@ -41,6 +41,7 @@ async fn main() -> Result<()> {
     let state = AppState::bootstrap(&config).context("failed to bootstrap Andando engine")?;
 
     let _cron_handle = Arc::clone(&state.scheduler).spawn_background_loop();
+    let _tg_handle = andando_api::telegram_bot::spawn_telegram_polling_loop(Arc::clone(&state));
 
     let router = build_router(state);
     let listener = TcpListener::bind(&bind_addr)

@@ -15,8 +15,11 @@ pub mod phase2_routes;
 pub mod phase3_routes;
 pub mod phase4_routes;
 pub mod phase5_routes;
+pub mod phase6_routes;
+pub mod pipeline_cron;
 pub mod routes;
 pub mod state;
+pub mod telegram_bot;
 
 use axum::middleware;
 use axum::routing::{delete, get, patch, post};
@@ -41,6 +44,22 @@ pub fn build_router(state: SharedState) -> Router {
         )
         .route("/api/v1/agents", get(routes::list_agents))
         .route("/api/v1/chat/execute", post(routes::execute_chat))
+        .route(
+            "/api/v1/chat/sessions",
+            get(phase6_routes::list_chat_sessions),
+        )
+        .route(
+            "/api/v1/chat/sessions/:id",
+            get(phase6_routes::get_chat_session).delete(phase6_routes::delete_chat_session),
+        )
+        .route(
+            "/api/v1/chat/sessions/:id/archive-to-memory",
+            post(phase6_routes::archive_session_to_memory),
+        )
+        .route(
+            "/api/v1/telegram/command",
+            post(phase6_routes::execute_telegram_command),
+        )
         .route(
             "/api/v1/coder/pipeline",
             post(phase2_routes::run_coder_pipeline),

@@ -19,6 +19,7 @@ use andando_scheduler::SchedulerEngine;
 use andando_skills::FileSystemSkillRegistry;
 
 use crate::auth::PairingManager;
+use crate::pipeline_cron::DomainPipelineCronExecutor;
 
 /// Runtime configuration used to bootstrap an [`AppState`] instance locally or on a VPS.
 #[derive(Debug, Clone)]
@@ -149,6 +150,8 @@ pub struct AppState {
     pub alerts: Arc<MultiChannelNotifier>,
     /// Phase 5 HTML SMTP email transporter for digests and approved outreach.
     pub mailer: Arc<SmtpEmailNotifier>,
+    /// Base URL for Telegram Bot API (`https://api.telegram.org`) used by polling ChatOps.
+    pub telegram_api_base_url: String,
     /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
     /// Broadcast channel feeding live WebSocket clients.
@@ -263,10 +266,18 @@ impl AppState {
             &config.telegram_api_base_url,
         )?);
         let webhook = Arc::new(WebhookNotifier::new(
-            vault_port,
+            vault_port.clone(),
             config.allow_loopback_targets,
         )?);
         let alerts = Arc::new(MultiChannelNotifier::new(vec![telegram, webhook]));
+
+        let pipeline_executor = Arc::new(DomainPipelineCronExecutor::new(
+            growth_auditor.clone(),
+            career_matcher.clone(),
+            content_studio.clone(),
+            vps_operator.clone(),
+            vault_port,
+        ));
 
         let scheduler = Arc::new(
             SchedulerEngine::new(
@@ -279,7 +290,8 @@ impl AppState {
             )
             .with_run_repo(store.clone())
             .with_rag_provider(memory.clone())
-            .with_alert_channel(alerts.clone()),
+            .with_alert_channel(alerts.clone())
+            .with_action_executor(pipeline_executor),
         );
 
         let pairing = PairingManager::new(&config.jwt_secret)?;
@@ -302,6 +314,7 @@ impl AppState {
             memory,
             alerts,
             mailer: mailer_impl,
+            telegram_api_base_url: config.telegram_api_base_url.clone(),
             scheduler,
             events,
             pairing,

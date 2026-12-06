@@ -4,14 +4,16 @@ use axum::response::IntoResponse;
 use axum::Json;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use andando_coder::extract_markdown_file_artifacts;
 use andando_core::{
-    ActionKind, AgentProfile, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus, ChatTurn,
-    CompletionRequest, CoreError, CronJobSpec, CronRepositoryPort, DeviceRepositoryPort,
-    EmailNotifierPort, MaskedSecret, ModelProviderId, PairedDevice, ProviderHealth,
-    RoutingPreference, SecretVaultPort, ServerMode, SkillDefinition, SkillRegistryPort,
-    UsageRepositoryPort, UsageSummary,
+    ActionKind, AgentProfile, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus,
+    ChatMessageRecord, ChatSession, ChatSessionRepositoryPort, ChatTurn, CompletionRequest,
+    CoreError, CronJobSpec, CronRepositoryPort, DeviceRepositoryPort, EmailNotifierPort,
+    MaskedSecret, ModelProviderId, PairedDevice, ProviderHealth, RoutingPreference,
+    SecretVaultPort, ServerMode, SkillDefinition, SkillRegistryPort, UsageRepositoryPort,
+    UsageSummary,
 };
 use andando_notifier::SystemEvent;
 
@@ -103,6 +105,9 @@ pub struct ChatExecuteDto {
     /// Optional client correlation ID enabling real-time WebSocket token streaming (`AgentTokenDelta`).
     #[serde(default)]
     pub stream_id: Option<String>,
+    /// Optional persistent conversation ID; creates a new saved SQLite session when omitted.
+    #[serde(default)]
+    pub session_id: Option<String>,
 }
 
 fn default_auto_mode() -> String {
@@ -111,6 +116,7 @@ fn default_auto_mode() -> String {
 
 #[derive(Debug, Serialize)]
 pub struct ChatExecuteResponseDto {
+    pub session_id: String,
     pub provider: ModelProviderId,
     pub model: String,
     pub content: String,
@@ -137,6 +143,33 @@ pub async fn execute_chat(
     let (agent, applied_skills, mut system_prompt) = state
         .skills
         .compose_agent_prompt(&req.agent_slug, &req.extra_skill_slugs)?;
+
+    let session = match req
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(sid) => match state.store.get_chat_session(sid)? {
+            Some(existing) => existing,
+            None => ChatSession::new(&req.prompt, &agent.slug),
+        },
+        None => ChatSession::new(&req.prompt, &agent.slug),
+    };
+
+    let effective_history: Vec<ChatTurn> = if req.history.is_empty() && !session.messages.is_empty()
+    {
+        let start = session.messages.len().saturating_sub(16);
+        session.messages[start..]
+            .iter()
+            .map(|m| ChatTurn {
+                role: m.role.clone(),
+                content: m.content.clone(),
+            })
+            .collect()
+    } else {
+        req.history
+    };
 
     if let Ok(Some(rag_block)) = state.memory.build_rag_context(&req.prompt, 4).await {
         system_prompt.push_str(&rag_block);
@@ -191,12 +224,12 @@ pub async fn execute_chat(
         _ => RoutingPreference::Auto,
     };
 
-    let history_chars: usize = req.history.iter().map(|h| h.content.len()).sum();
+    let history_chars: usize = effective_history.iter().map(|h| h.content.len()).sum();
     let completion = state
         .router
         .execute(&CompletionRequest {
             system_prompt,
-            history: req.history,
+            history: effective_history,
             user_prompt: req.prompt.clone(),
             intent: agent.default_intent,
             routing,
@@ -229,6 +262,35 @@ pub async fn execute_chat(
         }
     }
 
+    let user_turn_msg = ChatMessageRecord {
+        id: Uuid::new_v4().to_string(),
+        role: "user".into(),
+        content: req.prompt,
+        model: None,
+        reasoning_content: None,
+        tokens: 0,
+        cost_usd: 0.0,
+        latency_ms: 0,
+        workspace_dir: None,
+        written_files: Vec::new(),
+        created_at: Utc::now(),
+    };
+    let assistant_turn_msg = ChatMessageRecord {
+        id: Uuid::new_v4().to_string(),
+        role: "assistant".into(),
+        content: completion.content.clone(),
+        model: Some(completion.model.clone()),
+        reasoning_content: completion.reasoning_content.clone(),
+        tokens: completion.prompt_tokens + completion.completion_tokens,
+        cost_usd: completion.estimated_cost_usd,
+        latency_ms: completion.latency_ms,
+        workspace_dir: resolved_workspace_dir.clone(),
+        written_files: written_files.clone(),
+        created_at: Utc::now(),
+    };
+    let updated_session = session.with_appended_messages(vec![user_turn_msg, assistant_turn_msg]);
+    state.store.save_chat_session(&updated_session)?;
+
     state.events.publish(SystemEvent::AgentCompleted {
         agent_slug: agent.slug,
         model: completion.model.clone(),
@@ -236,6 +298,7 @@ pub async fn execute_chat(
     });
 
     Ok(ApiEnvelope::ok(ChatExecuteResponseDto {
+        session_id: updated_session.id,
         provider: completion.provider,
         model: completion.model,
         content: completion.content,
@@ -388,7 +451,7 @@ pub async fn decide_approval(
     Ok(ApiEnvelope::ok(next))
 }
 
-async fn dispatch_approved_action(
+pub(crate) async fn dispatch_approved_action(
     state: &SharedState,
     approval_id: &str,
     request: &ApprovalRequest,
