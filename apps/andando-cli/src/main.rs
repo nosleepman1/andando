@@ -87,6 +87,15 @@ enum Commands {
     },
     /// Search Second Brain memories using hybrid BM25 + vector cosine ranking.
     MemorySearch { query: String },
+    /// Idempotently install Andando's 4 built-in 24/7 autonomous starter Cron missions.
+    CronsInit,
+    /// List recent autonomous Cron execution audit records.
+    CronRuns {
+        #[arg(short, long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Send a test push alert across Telegram, Webhook, and SMTP channels.
+    NotifyTest,
 }
 
 #[tokio::main]
@@ -130,15 +139,22 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&data)?);
         }
         Commands::Pair => {
-            let data = call_api(
-                &client,
-                "POST",
-                &format!("{base}/api/v1/auth/pair/init"),
-                &cli.token,
-                None,
-            )
-            .await?;
-            println!("{}", serde_json::to_string_pretty(&data)?);
+            let mut req = client.post(format!("{base}/api/v1/auth/pair/init"));
+            if let Some(ref jwt) = cli.token {
+                req = req.bearer_auth(jwt);
+            } else if let Ok(admin_secret) = std::env::var("ANDANDO_JWT_SECRET") {
+                req = req.header("X-Andando-Admin-Key", admin_secret);
+            }
+            let resp = req
+                .send()
+                .await
+                .with_context(|| format!("failed reaching Andando pairing endpoint at {base}"))?;
+            let envelope: Value = resp.json().await.context("invalid API JSON envelope")?;
+            if envelope["success"].as_bool() != Some(true) {
+                let err = envelope["error"].as_str().unwrap_or("API error");
+                bail!("{err}");
+            }
+            println!("{}", serde_json::to_string_pretty(&envelope["data"])?);
         }
         Commands::Ask {
             agent,
@@ -313,6 +329,39 @@ async fn main() -> Result<()> {
                 bail!("{err}");
             }
             println!("{}", serde_json::to_string_pretty(&envelope["data"])?);
+        }
+        Commands::CronsInit => {
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/crons/presets"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::CronRuns { limit } => {
+            let data = call_api(
+                &client,
+                "GET",
+                &format!("{base}/api/v1/crons/runs?limit={limit}"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::NotifyTest => {
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/notifications/test"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
         }
     }
 

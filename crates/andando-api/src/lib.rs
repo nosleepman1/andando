@@ -14,6 +14,7 @@ pub mod envelope;
 pub mod phase2_routes;
 pub mod phase3_routes;
 pub mod phase4_routes;
+pub mod phase5_routes;
 pub mod routes;
 pub mod state;
 
@@ -99,8 +100,17 @@ pub fn build_router(state: SharedState) -> Router {
             "/api/v1/crons",
             get(routes::list_crons).post(routes::create_cron),
         )
+        .route("/api/v1/crons/runs", get(phase5_routes::list_cron_runs))
+        .route(
+            "/api/v1/crons/presets",
+            post(phase5_routes::install_starter_crons),
+        )
         .route("/api/v1/crons/:id", patch(routes::toggle_cron))
         .route("/api/v1/crons/:id/trigger", post(routes::trigger_cron_now))
+        .route(
+            "/api/v1/notifications/test",
+            post(phase5_routes::test_notifications),
+        )
         .route("/api/v1/approvals", get(routes::list_approvals))
         .route(
             "/api/v1/approvals/:id/decide",
@@ -163,6 +173,7 @@ mod tests {
             ollama_default_model: "qwen2.5-coder:7b".into(),
             github_api_base_url: "https://api.github.com".into(),
             linkedin_api_base_url: "https://api.linkedin.com".into(),
+            telegram_api_base_url: "https://api.telegram.org".into(),
             allow_loopback_targets: false,
         };
         AppState::bootstrap(&cfg).expect("bootstrap state")

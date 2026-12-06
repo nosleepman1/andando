@@ -119,6 +119,7 @@ async fn phase3_growth_websites_jobs_editorial_and_linkedin_publish_routes_succe
         ollama_default_model: "qwen2.5-coder:7b".into(),
         github_api_base_url: "https://api.github.com".into(),
         linkedin_api_base_url: world_url.clone(),
+        telegram_api_base_url: "https://api.telegram.org".into(),
         allow_loopback_targets: true,
     };
 

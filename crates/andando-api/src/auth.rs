@@ -134,6 +134,32 @@ impl PairingManager {
         }
         Ok(data.claims)
     }
+
+    /// Constant-time check used to authenticate local VPS CLI admin bootstrap (`X-Andando-Admin-Key`).
+    #[must_use]
+    pub fn verify_admin_secret(&self, candidate: &str) -> bool {
+        let a = self.jwt_secret.as_slice();
+        let b = candidate.trim().as_bytes();
+        if a.len() != b.len() || a.is_empty() {
+            return false;
+        }
+        a.iter()
+            .zip(b.iter())
+            .fold(0_u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+    }
+}
+
+fn extract_query_token(query: Option<&str>) -> Option<&str> {
+    query?.split('&').find_map(|pair| {
+        let token = pair.strip_prefix("token=")?;
+        let trimmed = token.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    })
 }
 
 pub async fn require_auth_on_remote_vps(
@@ -148,13 +174,36 @@ pub async fn require_auth_on_remote_vps(
         return Ok(next.run(request).await);
     }
 
+    if path == "/api/v1/auth/pair/init" {
+        if let Some(admin_key) = request
+            .headers()
+            .get("x-andando-admin-key")
+            .and_then(|v| v.to_str().ok())
+        {
+            if state.pairing.verify_admin_secret(admin_key) {
+                return Ok(next.run(request).await);
+            }
+            return Err(ApiError(CoreError::Unauthorized(
+                "invalid X-Andando-Admin-Key header".into(),
+            )));
+        }
+    }
+
     let bearer = request
         .headers()
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.strip_prefix("Bearer "));
 
-    match (state.mode, bearer) {
+    let ws_query_token = if path == "/api/v1/ws" {
+        extract_query_token(request.uri().query())
+    } else {
+        None
+    };
+
+    let provided_token = bearer.or(ws_query_token);
+
+    match (state.mode, provided_token) {
         (ServerMode::Local, None) => Ok(next.run(request).await),
         (_, Some(token)) => {
             state

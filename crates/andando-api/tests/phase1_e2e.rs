@@ -79,6 +79,7 @@ async fn full_phase1_workflow_skills_vault_chat_cron_and_approvals() {
         ollama_default_model: "qwen2.5-coder:7b".into(),
         github_api_base_url: "https://api.github.com".into(),
         linkedin_api_base_url: "https://api.linkedin.com".into(),
+        telegram_api_base_url: "https://api.telegram.org".into(),
         allow_loopback_targets: false,
     };
 

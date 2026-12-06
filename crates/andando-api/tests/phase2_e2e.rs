@@ -154,6 +154,7 @@ async fn phase2_coder_pipeline_vps_ssh_and_github_pr_routes_succeed_end_to_end()
         ollama_default_model: "qwen2.5-coder:7b".into(),
         github_api_base_url: gh_url,
         linkedin_api_base_url: "https://api.linkedin.com".into(),
+        telegram_api_base_url: "https://api.telegram.org".into(),
         allow_loopback_targets: false,
     };
 

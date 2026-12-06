@@ -107,6 +107,7 @@ async fn phase4_memory_rag_live_token_streaming_repo_context_and_one_click_auto_
         ollama_default_model: "qwen2.5-coder:7b".into(),
         github_api_base_url: mock_base_url.clone(),
         linkedin_api_base_url: mock_base_url.clone(),
+        telegram_api_base_url: "https://api.telegram.org".into(),
         allow_loopback_targets: true,
     };
 

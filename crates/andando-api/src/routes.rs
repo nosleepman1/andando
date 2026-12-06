@@ -9,9 +9,9 @@ use andando_coder::extract_markdown_file_artifacts;
 use andando_core::{
     ActionKind, AgentProfile, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus, ChatTurn,
     CompletionRequest, CoreError, CronJobSpec, CronRepositoryPort, DeviceRepositoryPort,
-    MaskedSecret, ModelProviderId, PairedDevice, ProviderHealth, RoutingPreference,
-    SecretVaultPort, ServerMode, SkillDefinition, SkillRegistryPort, UsageRepositoryPort,
-    UsageSummary,
+    EmailNotifierPort, MaskedSecret, ModelProviderId, PairedDevice, ProviderHealth,
+    RoutingPreference, SecretVaultPort, ServerMode, SkillDefinition, SkillRegistryPort,
+    UsageRepositoryPort, UsageSummary,
 };
 use andando_notifier::SystemEvent;
 
@@ -312,7 +312,22 @@ pub async fn trigger_cron_now(
     State(state): State<SharedState>,
     Path(id): Path<String>,
 ) -> ApiResult<TriggerCronResponseDto> {
+    let job_name = state
+        .store
+        .get_job(&id)?
+        .map(|j| j.name)
+        .unwrap_or_else(|| id.clone());
     let outcome = state.scheduler.dispatch_job(&id).await?;
+    let status = match &outcome {
+        andando_scheduler::CronDispatchOutcome::ExecutedAuto { .. } => "executed_auto",
+        andando_scheduler::CronDispatchOutcome::QueuedForApproval { .. } => "queued_for_approval",
+    };
+    state.events.publish(SystemEvent::CronExecuted {
+        job_id: id,
+        job_name,
+        status: status.to_string(),
+        timestamp: Utc::now(),
+    });
     let summary = serde_json::to_string(&outcome).unwrap_or_else(|_| "completed".into());
     Ok(ApiEnvelope::ok(TriggerCronResponseDto { outcome: summary }))
 }
@@ -350,7 +365,7 @@ pub async fn decide_approval(
     state.store.save_approval(&next)?;
 
     if input.approve && input.auto_execute {
-        let receipt = dispatch_approved_action(&state, &id, next.action_kind).await;
+        let receipt = dispatch_approved_action(&state, &id, &next).await;
         if let Some(extra) = receipt {
             let combined_note = match next.decision_note.as_deref().map(str::trim) {
                 Some(existing) if !existing.is_empty() => format!("{existing} | {extra}"),
@@ -376,9 +391,9 @@ pub async fn decide_approval(
 async fn dispatch_approved_action(
     state: &SharedState,
     approval_id: &str,
-    action_kind: ActionKind,
+    request: &ApprovalRequest,
 ) -> Option<String> {
-    match action_kind {
+    match request.action_kind {
         ActionKind::OpenGitHubPr => match state
             .github
             .execute_approved_pull_request(approval_id)
@@ -417,6 +432,26 @@ async fn dispatch_approved_action(
                 Ok(_) => Some("[Auto-executed] Remote SSH command dispatched".to_string()),
                 Err(err) => Some(format!(
                     "[Standby] Approved; auto-execution deferred ({err})"
+                )),
+            }
+        }
+        ActionKind::SendProspectEmail | ActionKind::SubmitJobApplication => {
+            let escaped_preview = request
+                .payload_preview
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            let html = format!("<pre style=\"white-space:pre-wrap;\">{escaped_preview}</pre>");
+            match state
+                .mailer
+                .send_html_report(&format!("[Approved Outreach] {}", request.title), &html)
+                .await
+            {
+                Ok(()) => {
+                    Some("[Auto-executed] Dispatched approved outreach draft via SMTP".to_string())
+                }
+                Err(err) => Some(format!(
+                    "[Standby] Approved; SMTP delivery deferred ({err})"
                 )),
             }
         }

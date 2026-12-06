@@ -11,7 +11,10 @@ use andando_devops::{GitHubConnector, RusshTransport, SshTransportPort, VpsSshOp
 use andando_growth::{CareerOpportunityMatcher, WebsiteRedesignAuditor};
 use andando_llm::{DeepSeekProvider, GeminiProvider, MultiModelRouter, OllamaProvider};
 use andando_memory::HybridMemoryEngine;
-use andando_notifier::{RealtimeEventBus, SmtpEmailNotifier, SystemEvent};
+use andando_notifier::{
+    MultiChannelNotifier, RealtimeEventBus, SmtpEmailNotifier, SystemEvent, TelegramNotifier,
+    WebhookNotifier,
+};
 use andando_scheduler::SchedulerEngine;
 use andando_skills::FileSystemSkillRegistry;
 
@@ -50,7 +53,9 @@ pub struct AppConfig {
     pub github_api_base_url: String,
     /// Base URL for LinkedIn UGC REST API (`https://api.linkedin.com`).
     pub linkedin_api_base_url: String,
-    /// Permits `127.0.0.1` targets in Growth/Content HTTP scanners during automated tests (`false` in prod).
+    /// Base URL for Telegram Bot API (`https://api.telegram.org`).
+    pub telegram_api_base_url: String,
+    /// Permits `127.0.0.1` targets in Growth/Content/Webhook HTTP tools during automated tests (`false` in prod).
     pub allow_loopback_targets: bool,
 }
 
@@ -103,6 +108,8 @@ impl AppConfig {
                 .unwrap_or_else(|_| "https://api.github.com".into()),
             linkedin_api_base_url: std::env::var("LINKEDIN_API_BASE_URL")
                 .unwrap_or_else(|_| "https://api.linkedin.com".into()),
+            telegram_api_base_url: std::env::var("TELEGRAM_API_BASE_URL")
+                .unwrap_or_else(|_| "https://api.telegram.org".into()),
             allow_loopback_targets: false,
         }
     }
@@ -138,6 +145,10 @@ pub struct AppState {
     pub linkedin_publisher: Arc<LinkedInPublisher>,
     /// Phase 4 persistent hybrid BM25 + vector RAG Second Brain.
     pub memory: Arc<HybridMemoryEngine>,
+    /// Phase 5 multi-channel push notifier (Telegram + SSRF-guarded Webhooks).
+    pub alerts: Arc<MultiChannelNotifier>,
+    /// Phase 5 HTML SMTP email transporter for digests and approved outreach.
+    pub mailer: Arc<SmtpEmailNotifier>,
     /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
     /// Broadcast channel feeding live WebSocket clients.
@@ -214,7 +225,7 @@ impl AppState {
         )?);
 
         let mailer_impl = Arc::new(SmtpEmailNotifier::new(vault_port.clone()));
-        let mailer: Arc<dyn andando_core::EmailNotifierPort> = mailer_impl;
+        let mailer: Arc<dyn andando_core::EmailNotifierPort> = mailer_impl.clone();
 
         let growth_auditor = Arc::new(WebsiteRedesignAuditor::with_loopback_policy(
             skills.clone(),
@@ -237,7 +248,7 @@ impl AppState {
             config.allow_loopback_targets,
         )?);
         let linkedin_publisher = Arc::new(LinkedInPublisher::new(
-            vault_port,
+            vault_port.clone(),
             approval_port,
             &config.linkedin_api_base_url,
         )?);
@@ -247,14 +258,29 @@ impl AppState {
             "nomic-embed-text",
         )?);
 
-        let scheduler = Arc::new(SchedulerEngine::new(
-            store.clone(),
-            store.clone(),
-            skills.clone(),
-            router.clone(),
-            mailer,
-            SafetyPolicy::new(),
-        ));
+        let telegram = Arc::new(TelegramNotifier::new(
+            vault_port.clone(),
+            &config.telegram_api_base_url,
+        )?);
+        let webhook = Arc::new(WebhookNotifier::new(
+            vault_port,
+            config.allow_loopback_targets,
+        )?);
+        let alerts = Arc::new(MultiChannelNotifier::new(vec![telegram, webhook]));
+
+        let scheduler = Arc::new(
+            SchedulerEngine::new(
+                store.clone(),
+                store.clone(),
+                skills.clone(),
+                router.clone(),
+                mailer,
+                SafetyPolicy::new(),
+            )
+            .with_run_repo(store.clone())
+            .with_rag_provider(memory.clone())
+            .with_alert_channel(alerts.clone()),
+        );
 
         let pairing = PairingManager::new(&config.jwt_secret)?;
         let public_base_url = format!("http://{}:{}", config.host, config.port);
@@ -274,6 +300,8 @@ impl AppState {
             content_studio,
             linkedin_publisher,
             memory,
+            alerts,
+            mailer: mailer_impl,
             scheduler,
             events,
             pairing,
