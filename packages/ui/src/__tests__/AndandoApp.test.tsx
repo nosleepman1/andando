@@ -13,7 +13,7 @@ describe("@andando/ui shared cockpit", () => {
       if (url.endsWith("/api/v1/health")) {
         data = {
           app: "andando",
-          version: "1.2.0",
+          version: "1.3.0",
           mode: "local",
           providers: [
             {
@@ -101,6 +101,14 @@ describe("@andando/ui shared cockpit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Memory & RAG" }));
     expect(
       screen.getByText("Second Brain Memory (Hybrid BM25 + Vector RAG)")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "MCP Hub" }));
+    expect(
+      screen.getByText("Andando MCP Server (IDE Integration)")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("External MCP Servers & Tool Runner")
     ).toBeInTheDocument();
   });
 
