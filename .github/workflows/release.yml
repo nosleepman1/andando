@@ -52,3 +52,39 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: andando-windows-x86_64.zip
+
+  build-desktop-installers:
+    name: Build Tauri v2 Desktop Installers (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux Tauri system dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Install workspace frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build and upload Tauri v2 native desktop bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/andando-desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: "Andando ${{ github.ref_name }}"
+          releaseDraft: false
+          prerelease: false
