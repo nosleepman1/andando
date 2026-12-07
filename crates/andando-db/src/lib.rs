@@ -39,8 +39,9 @@ mod tests {
     use andando_core::{
         ActionKind, ApprovalRepositoryPort, ApprovalRequest, ApprovalStatus, AutonomyTier,
         ChatMessageRecord, ChatSession, ChatSessionRepositoryPort, CronJobSpec, CronRepositoryPort,
-        CronRunRecord, CronRunRepositoryPort, DeviceRepositoryPort, ModelProviderId, PairedDevice,
-        SecretVaultPort, TokenUsageRecord, UsageRepositoryPort,
+        CronRunRecord, CronRunRepositoryPort, DeviceRepositoryPort, McpServerConfig,
+        McpServerRepositoryPort, ModelProviderId, PairedDevice, SecretVaultPort, TokenUsageRecord,
+        UsageRepositoryPort,
     };
 
     use super::*;
@@ -218,5 +219,17 @@ mod tests {
         assert!(store
             .delete_chat_session(&updated_session.id)
             .expect("delete session"));
+
+        // External MCP servers persistence
+        let mcp = McpServerConfig::new(
+            "GitHub Remote MCP",
+            "https://mcp.example.com/github",
+            Some("MCP_GITHUB_PAT".into()),
+        )
+        .expect("mcp config");
+        store.save_mcp_server(&mcp).expect("save mcp");
+        assert_eq!(store.list_mcp_servers().expect("list mcp").len(), 1);
+        assert!(store.get_mcp_server(&mcp.id).expect("get mcp").is_some());
+        assert!(store.delete_mcp_server(&mcp.id).expect("delete mcp"));
     }
 }
