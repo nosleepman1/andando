@@ -16,6 +16,9 @@ import type {
   GitHubRepoDashboard,
   MaskedSecret,
   MatchedJobOpportunity,
+  McpServerConfig,
+  McpToolCallResult,
+  McpToolDescriptor,
   MemoryCategory,
   MemoryEntry,
   MemorySearchHit,
@@ -400,6 +403,51 @@ export class AndandoApiClient {
     return this.request<MemoryEntry>(
       `/api/v1/chat/sessions/${encodeURIComponent(id)}/archive-to-memory`,
       { method: "POST" }
+    );
+  }
+
+  public listMcpServers(): Promise<readonly McpServerConfig[]> {
+    return this.request<readonly McpServerConfig[]>("/api/v1/mcp/servers");
+  }
+
+  public createMcpServer(input: {
+    readonly name: string;
+    readonly endpoint_url: string;
+    readonly auth_secret_key?: string;
+  }): Promise<McpServerConfig> {
+    return this.request<McpServerConfig>("/api/v1/mcp/servers", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public deleteMcpServer(id: string): Promise<{ readonly deleted: boolean }> {
+    return this.request<{ readonly deleted: boolean }>(
+      `/api/v1/mcp/servers/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
+  }
+
+  public discoverMcpTools(serverId: string): Promise<readonly McpToolDescriptor[]> {
+    return this.request<readonly McpToolDescriptor[]>(
+      `/api/v1/mcp/servers/${encodeURIComponent(serverId)}/tools`
+    );
+  }
+
+  public callMcpTool(
+    serverId: string,
+    toolName: string,
+    argumentsObj: unknown
+  ): Promise<McpToolCallResult> {
+    return this.request<McpToolCallResult>(
+      `/api/v1/mcp/servers/${encodeURIComponent(serverId)}/call`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          tool_name: toolName,
+          arguments: argumentsObj,
+        }),
+      }
     );
   }
 

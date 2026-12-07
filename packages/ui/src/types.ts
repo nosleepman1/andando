@@ -388,3 +388,28 @@ export interface ChatSessionSummary {
   readonly message_count: number;
   readonly updated_at: string;
 }
+
+export interface McpServerConfig {
+  readonly id: string;
+  readonly name: string;
+  readonly endpoint_url: string;
+  readonly auth_secret_key: string | null;
+  readonly enabled: boolean;
+  readonly created_at: string;
+}
+
+export interface McpToolDescriptor {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: unknown;
+}
+
+export interface McpContentBlock {
+  readonly type: "text";
+  readonly text: string;
+}
+
+export interface McpToolCallResult {
+  readonly content: readonly McpContentBlock[];
+  readonly isError: boolean;
+}
