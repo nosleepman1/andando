@@ -4,6 +4,15 @@ All notable changes to **Andando** are documented in this file, adhering to [Sem
 
 ---
 
+## [1.3.0] - 2026-12-07
+
+### Added
+- **Pure-Rust Model Context Protocol (`crates/andando-mcp`)**: Implemented MCP JSON-RPC 2.0 (`2025-03-26`) Server exposing 6 built-in tools (`andando_memory_search`, `andando_memory_remember`, `andando_skills_list`, `andando_approvals_list`, `andando_vps_playbook`, `andando_coder_generate`) and 3 `andando://` resources over Streamable HTTP (`POST /api/v1/mcp`) and Stdio (`andando mcp-serve`).
+- **SSRF-Guarded Remote MCP Client & SQLite Registry**: Added `McpHttpClient`, `mcp_servers` SQLite persistence, and `/api/v1/mcp/servers*` routes so Andando discovers and calls remote MCP tools using `AES-256-GCM` Vault Bearer keys.
+- **UI `MCP Hub` & Multi-OS Tauri Desktop Installers**: Added `McpEcosystemView.tsx` in `@andando/ui`, `docs/MCP_INTEGRATION_GUIDE.md`, and native Windows/macOS/Linux Tauri v2 desktop installer builds in `.github/workflows/release.yml`.
+
+---
+
 ## [1.2.0] - 2026-12-06
 
 ### Added
