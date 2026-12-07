@@ -100,6 +100,12 @@ enum Commands {
     Sessions,
     /// Execute a Telegram ChatOps command (`/status`, `/approvals`, `/approve <id>`, `/vps`, `/ask ...`).
     TelegramCmd { command: String },
+    /// Run a local stdio MCP JSON-RPC 2.0 bridge forwarding IDE calls to Andando (`/api/v1/mcp`).
+    McpServe,
+    /// List registered external MCP servers.
+    McpServers,
+    /// Discover available tools on a registered external MCP server.
+    McpTools { server_id: String },
 }
 
 #[tokio::main]
@@ -392,6 +398,77 @@ async fn main() -> Result<()> {
             } else {
                 println!("{}", serde_json::to_string_pretty(&data)?);
             }
+        }
+        Commands::McpServe => {
+            use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+            let stdin = BufReader::new(tokio::io::stdin());
+            let mut stdout = tokio::io::stdout();
+            let mut lines = stdin.lines();
+            while let Some(line) = lines.next_line().await? {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let rpc_payload: Value = match serde_json::from_str(trimmed) {
+                    Ok(val) => val,
+                    Err(e) => {
+                        let err_json = json!({
+                            "jsonrpc": "2.0",
+                            "id": Value::Null,
+                            "error": { "code": -32700, "message": format!("parse error: {e}") }
+                        });
+                        stdout.write_all(err_json.to_string().as_bytes()).await?;
+                        stdout.write_all(b"\n").await?;
+                        stdout.flush().await?;
+                        continue;
+                    }
+                };
+                let is_notif = rpc_payload.get("id").is_none()
+                    && rpc_payload["method"]
+                        .as_str()
+                        .is_some_and(|m| m.starts_with("notifications/"));
+
+                let mut req = client.post(format!("{base}/api/v1/mcp")).json(&rpc_payload);
+                if let Some(ref jwt) = cli.token {
+                    req = req.bearer_auth(jwt);
+                }
+                let resp_text = match req.send().await {
+                    Ok(resp) => resp.text().await.unwrap_or_else(|_| "{}".into()),
+                    Err(e) => json!({
+                        "jsonrpc": "2.0",
+                        "id": rpc_payload.get("id").cloned().unwrap_or(Value::Null),
+                        "error": { "code": -32603, "message": format!("bridge HTTP error: {e}") }
+                    })
+                    .to_string(),
+                };
+                if !is_notif {
+                    stdout.write_all(resp_text.as_bytes()).await?;
+                    stdout.write_all(b"\n").await?;
+                    stdout.flush().await?;
+                }
+            }
+        }
+        Commands::McpServers => {
+            let data = call_api(
+                &client,
+                "GET",
+                &format!("{base}/api/v1/mcp/servers"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::McpTools { server_id } => {
+            let data = call_api(
+                &client,
+                "GET",
+                &format!("{base}/api/v1/mcp/servers/{server_id}/tools"),
+                &cli.token,
+                None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
         }
     }
 
