@@ -499,3 +499,60 @@ pub struct ChatSessionSummary {
     pub message_count: usize,
     pub updated_at: DateTime<Utc>,
 }
+
+/// Configuration for an external Model Context Protocol (MCP) HTTP server connected to Andando.
+///
+/// Any authentication token is referenced indirectly via [`Self::auth_secret_key`] inside
+/// [`crate::ports::SecretVaultPort`] rather than stored in plaintext.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpServerConfig {
+    pub id: String,
+    pub name: String,
+    pub endpoint_url: String,
+    pub auth_secret_key: Option<String>,
+    pub enabled: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+impl McpServerConfig {
+    /// Validates and constructs an [`McpServerConfig`] referencing an optional vault secret key.
+    pub fn new(
+        name: impl Into<String>,
+        endpoint_url: impl Into<String>,
+        auth_secret_key: Option<String>,
+    ) -> CoreResult<Self> {
+        let name = name.into().trim().to_string();
+        let endpoint_url = endpoint_url.into().trim().to_string();
+        if name.is_empty() {
+            return Err(CoreError::Validation(
+                "MCP server name cannot be empty".into(),
+            ));
+        }
+        if !endpoint_url.starts_with("http://") && !endpoint_url.starts_with("https://") {
+            return Err(CoreError::Validation(
+                "MCP endpoint_url must begin with http:// or https://".into(),
+            ));
+        }
+        let clean_secret_key = auth_secret_key
+            .map(|k| k.trim().to_uppercase())
+            .filter(|k| !k.is_empty());
+
+        Ok(Self {
+            id: Uuid::new_v4().to_string(),
+            name,
+            endpoint_url,
+            auth_secret_key: clean_secret_key,
+            enabled: true,
+            created_at: Utc::now(),
+        })
+    }
+
+    /// Returns a new immutable [`McpServerConfig`] with updated `enabled` state.
+    #[must_use]
+    pub fn with_enabled(&self, enabled: bool) -> Self {
+        Self {
+            enabled,
+            ..self.clone()
+        }
+    }
+}
