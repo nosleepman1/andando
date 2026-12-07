@@ -8,6 +8,7 @@ import { ContentLinkedInView } from "./components/ContentLinkedInView";
 import { CronsView } from "./components/CronsView";
 import { DevOpsView } from "./components/DevOpsView";
 import { GrowthLeadsView } from "./components/GrowthLeadsView";
+import { McpEcosystemView } from "./components/McpEcosystemView";
 import { MemoryKnowledgeView } from "./components/MemoryKnowledgeView";
 import { SkillsView } from "./components/SkillsView";
 import { VaultPairingView } from "./components/VaultPairingView";
@@ -18,6 +19,7 @@ import type {
   CronJobSpec,
   CronRunRecord,
   MaskedSecret,
+  McpServerConfig,
   MemoryEntry,
   PairedDevice,
   SkillDefinition,
@@ -32,6 +34,7 @@ type NavTab =
   | "growth"
   | "content"
   | "memory"
+  | "mcp"
   | "approvals"
   | "crons"
   | "skills"
@@ -66,6 +69,7 @@ export function AndandoApp({
   const [approvals, setApprovals] = useState<readonly ApprovalRequest[]>([]);
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
   const [memories, setMemories] = useState<readonly MemoryEntry[]>([]);
+  const [mcpServers, setMcpServers] = useState<readonly McpServerConfig[]>([]);
   const [secrets, setSecrets] = useState<readonly MaskedSecret[]>([]);
   const [devices, setDevices] = useState<readonly PairedDevice[]>([]);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
@@ -82,7 +86,7 @@ export function AndandoApp({
 
     try {
       setSyncError(null);
-      const [h, sk, ag, cr, runs, ap, sess, mem, sec, dev] = await Promise.all([
+      const [h, sk, ag, cr, runs, ap, sess, mem, mcp, sec, dev] = await Promise.all([
         api.getHealth(),
         api.listSkills(),
         api.listAgents(),
@@ -91,6 +95,7 @@ export function AndandoApp({
         api.listApprovals(),
         api.listChatSessions(),
         api.listMemories(),
+        api.listMcpServers(),
         api.listSecrets(),
         api.listDevices(),
       ]);
@@ -102,6 +107,7 @@ export function AndandoApp({
       setApprovals(ap);
       setSessions(sess);
       setMemories(mem);
+      setMcpServers(mcp);
       setSecrets(sec);
       setDevices(dev);
     } catch (err) {
@@ -184,6 +190,7 @@ export function AndandoApp({
     { id: "growth", label: "Growth & Leads" },
     { id: "content", label: "Content & LinkedIn" },
     { id: "memory", label: "Memory & RAG" },
+    { id: "mcp", label: "MCP Hub" },
     { id: "approvals", label: `Approvals (${approvals.filter((a) => a.status === "pending").length})` },
     { id: "crons", label: "Crons" },
     { id: "skills", label: "ECC Skills" },
@@ -380,6 +387,26 @@ export function AndandoApp({
               await refreshAll();
               return res;
             }}
+          />
+        )}
+
+        {tab === "mcp" && (
+          <McpEcosystemView
+            baseUrl={endpoint.baseUrl}
+            servers={mcpServers}
+            onCreateServer={async (input) => {
+              const saved = await client.createMcpServer(input);
+              await refreshAll();
+              return saved;
+            }}
+            onDeleteServer={async (id) => {
+              await client.deleteMcpServer(id);
+              await refreshAll();
+            }}
+            onDiscoverTools={(serverId) => client.discoverMcpTools(serverId)}
+            onCallTool={(serverId, toolName, args) =>
+              client.callMcpTool(serverId, toolName, args)
+            }
           />
         )}
 
