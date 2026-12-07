@@ -10,6 +10,7 @@ use andando_db::SqliteStore;
 use andando_devops::{GitHubConnector, RusshTransport, SshTransportPort, VpsSshOperator};
 use andando_growth::{CareerOpportunityMatcher, WebsiteRedesignAuditor};
 use andando_llm::{DeepSeekProvider, GeminiProvider, MultiModelRouter, OllamaProvider};
+use andando_mcp::{AndandoMcpServer, McpHttpClient};
 use andando_memory::HybridMemoryEngine;
 use andando_notifier::{
     MultiChannelNotifier, RealtimeEventBus, SmtpEmailNotifier, SystemEvent, TelegramNotifier,
@@ -19,6 +20,7 @@ use andando_scheduler::SchedulerEngine;
 use andando_skills::FileSystemSkillRegistry;
 
 use crate::auth::PairingManager;
+use crate::mcp_adapter::AppStateMcpHandler;
 use crate::pipeline_cron::DomainPipelineCronExecutor;
 
 /// Runtime configuration used to bootstrap an [`AppState`] instance locally or on a VPS.
@@ -152,6 +154,12 @@ pub struct AppState {
     pub mailer: Arc<SmtpEmailNotifier>,
     /// Base URL for Telegram Bot API (`https://api.telegram.org`) used by polling ChatOps.
     pub telegram_api_base_url: String,
+    /// Whether loopback HTTP targets (`127.0.0.1` / `localhost`) are permitted in SSRF validators.
+    pub allow_loopback_targets: bool,
+    /// Phase 7 inbound MCP JSON-RPC 2.0 server exposing Andando tools and resources.
+    pub mcp_server: Arc<AndandoMcpServer>,
+    /// Phase 7 outbound SSRF-guarded HTTP MCP client for calling external MCP servers.
+    pub mcp_client: Arc<McpHttpClient>,
     /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
     /// Broadcast channel feeding live WebSocket clients.
@@ -276,8 +284,25 @@ impl AppState {
             career_matcher.clone(),
             content_studio.clone(),
             vps_operator.clone(),
-            vault_port,
+            vault_port.clone(),
         ));
+
+        let mcp_handler = Arc::new(AppStateMcpHandler::new(
+            store.clone(),
+            skills.clone(),
+            memory.clone(),
+            vps_operator.clone(),
+            coder_pipeline.clone(),
+            router.clone(),
+        ));
+        let mcp_server = Arc::new(AndandoMcpServer::new(
+            mcp_handler,
+            env!("CARGO_PKG_VERSION"),
+        ));
+        let mcp_client = Arc::new(McpHttpClient::new(
+            vault_port,
+            config.allow_loopback_targets,
+        )?);
 
         let scheduler = Arc::new(
             SchedulerEngine::new(
@@ -315,6 +340,9 @@ impl AppState {
             alerts,
             mailer: mailer_impl,
             telegram_api_base_url: config.telegram_api_base_url.clone(),
+            allow_loopback_targets: config.allow_loopback_targets,
+            mcp_server,
+            mcp_client,
             scheduler,
             events,
             pairing,

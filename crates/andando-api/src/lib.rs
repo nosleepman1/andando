@@ -11,11 +11,13 @@
 
 pub mod auth;
 pub mod envelope;
+pub mod mcp_adapter;
 pub mod phase2_routes;
 pub mod phase3_routes;
 pub mod phase4_routes;
 pub mod phase5_routes;
 pub mod phase6_routes;
+pub mod phase7_routes;
 pub mod pipeline_cron;
 pub mod routes;
 pub mod state;
@@ -59,6 +61,23 @@ pub fn build_router(state: SharedState) -> Router {
         .route(
             "/api/v1/telegram/command",
             post(phase6_routes::execute_telegram_command),
+        )
+        .route("/api/v1/mcp", post(phase7_routes::handle_mcp_jsonrpc))
+        .route(
+            "/api/v1/mcp/servers",
+            get(phase7_routes::list_mcp_servers).post(phase7_routes::create_mcp_server),
+        )
+        .route(
+            "/api/v1/mcp/servers/:id",
+            delete(phase7_routes::delete_mcp_server),
+        )
+        .route(
+            "/api/v1/mcp/servers/:id/tools",
+            get(phase7_routes::discover_mcp_server_tools),
+        )
+        .route(
+            "/api/v1/mcp/servers/:id/call",
+            post(phase7_routes::call_mcp_server_tool),
         )
         .route(
             "/api/v1/coder/pipeline",
