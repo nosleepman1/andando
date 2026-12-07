@@ -67,6 +67,7 @@ andando-devops = { path = "crates/andando-devops" }
 andando-growth = { path = "crates/andando-growth" }
 andando-content = { path = "crates/andando-content" }
 andando-memory = { path = "crates/andando-memory" }
+andando-mcp = { path = "crates/andando-mcp" }
 andando-scheduler = { path = "crates/andando-scheduler" }
 andando-notifier = { path = "crates/andando-notifier" }
 andando-api = { path = "crates/andando-api" }
