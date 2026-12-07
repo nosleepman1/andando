@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use crate::error::CoreResult;
 use crate::models::{
     AgentProfile, ApprovalRequest, ChatSession, ChatSessionSummary, CompletionRequest,
-    CompletionResponse, CronJobSpec, CronRunRecord, MaskedSecret, MemoryEntry, PairedDevice,
-    ProviderHealth, SkillDefinition, TokenUsageRecord, UsageSummary,
+    CompletionResponse, CronJobSpec, CronRunRecord, MaskedSecret, McpServerConfig, MemoryEntry,
+    PairedDevice, ProviderHealth, SkillDefinition, TokenUsageRecord, UsageSummary,
 };
 
 /// Outbound port implemented by every LLM backend (`DeepSeek`, `Gemini`, `Ollama`, or test mocks).
@@ -149,4 +149,16 @@ pub trait ChatSessionRepositoryPort: Send + Sync {
 pub trait CronActionExecutorPort: Send + Sync {
     /// Returns `Ok(Some(summary))` when a specialized domain pipeline handled the Cron job, or `Ok(None)` to use the default LLM flow.
     async fn try_execute_pipeline(&self, job: &CronJobSpec) -> CoreResult<Option<String>>;
+}
+
+/// Persistence port for external [`McpServerConfig`] endpoints.
+pub trait McpServerRepositoryPort: Send + Sync {
+    /// Lists all configured external MCP servers ordered newest-first.
+    fn list_mcp_servers(&self) -> CoreResult<Vec<McpServerConfig>>;
+    /// Loads a single [`McpServerConfig`] by unique ID.
+    fn get_mcp_server(&self, id: &str) -> CoreResult<Option<McpServerConfig>>;
+    /// Inserts or updates a validated [`McpServerConfig`].
+    fn save_mcp_server(&self, server: &McpServerConfig) -> CoreResult<()>;
+    /// Deletes an MCP server entry by unique ID.
+    fn delete_mcp_server(&self, id: &str) -> CoreResult<bool>;
 }
