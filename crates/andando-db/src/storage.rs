@@ -7,8 +7,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use andando_core::{
     ApprovalRepositoryPort, ApprovalRequest, ChatSession, ChatSessionRepositoryPort,
     ChatSessionSummary, CoreError, CoreResult, CronJobSpec, CronRepositoryPort, CronRunRecord,
-    CronRunRepositoryPort, DeviceRepositoryPort, MaskedSecret, MemoryEntry, MemoryRepositoryPort,
-    PairedDevice, SecretVaultPort, TokenUsageRecord, UsageRepositoryPort, UsageSummary,
+    CronRunRepositoryPort, DeviceRepositoryPort, MaskedSecret, McpServerConfig,
+    McpServerRepositoryPort, MemoryEntry, MemoryRepositoryPort, PairedDevice, SecretVaultPort,
+    TokenUsageRecord, UsageRepositoryPort, UsageSummary,
 };
 
 use crate::crypto::{mask_secret_preview, Aes256GcmCipher};
@@ -73,6 +74,13 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     agent_slug      TEXT NOT NULL,
     payload_json    TEXT NOT NULL,
     updated_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id              TEXT PRIMARY KEY NOT NULL,
+    name            TEXT NOT NULL,
+    payload_json    TEXT NOT NULL,
+    created_at      TEXT NOT NULL
 );
 "#;
 
@@ -628,6 +636,74 @@ impl ChatSessionRepositoryPort for SqliteStore {
         let affected = conn
             .execute("DELETE FROM chat_sessions WHERE id = ?1", params![id])
             .map_err(|e| CoreError::StorageFailure(format!("chat session delete error: {e}")))?;
+        Ok(affected > 0)
+    }
+}
+
+impl McpServerRepositoryPort for SqliteStore {
+    fn list_mcp_servers(&self) -> CoreResult<Vec<McpServerConfig>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM mcp_servers ORDER BY created_at DESC")
+            .map_err(|e| CoreError::StorageFailure(format!("mcp list prepare error: {e}")))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| CoreError::StorageFailure(format!("mcp list query error: {e}")))?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let raw = row.map_err(|e| CoreError::StorageFailure(format!("mcp row error: {e}")))?;
+            let cfg: McpServerConfig = serde_json::from_str(&raw)
+                .map_err(|e| CoreError::StorageFailure(format!("mcp parse error: {e}")))?;
+            out.push(cfg);
+        }
+        Ok(out)
+    }
+
+    fn get_mcp_server(&self, id: &str) -> CoreResult<Option<McpServerConfig>> {
+        let conn = self.lock_conn()?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT payload_json FROM mcp_servers WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| CoreError::StorageFailure(format!("mcp get error: {e}")))?;
+
+        raw.map(|json| {
+            serde_json::from_str(&json)
+                .map_err(|e| CoreError::StorageFailure(format!("mcp parse error: {e}")))
+        })
+        .transpose()
+    }
+
+    fn save_mcp_server(&self, server: &McpServerConfig) -> CoreResult<()> {
+        let payload = serde_json::to_string(server)
+            .map_err(|e| CoreError::StorageFailure(format!("mcp serialize error: {e}")))?;
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "INSERT INTO mcp_servers (id, name, payload_json, created_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                payload_json = excluded.payload_json",
+            params![
+                server.id,
+                server.name,
+                payload,
+                server.created_at.to_rfc3339()
+            ],
+        )
+        .map_err(|e| CoreError::StorageFailure(format!("mcp save error: {e}")))?;
+        Ok(())
+    }
+
+    fn delete_mcp_server(&self, id: &str) -> CoreResult<bool> {
+        let conn = self.lock_conn()?;
+        let affected = conn
+            .execute("DELETE FROM mcp_servers WHERE id = ?1", params![id])
+            .map_err(|e| CoreError::StorageFailure(format!("mcp delete error: {e}")))?;
         Ok(affected > 0)
     }
 }
