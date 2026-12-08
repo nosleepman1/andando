@@ -23,6 +23,7 @@ andando-memory.workspace = true
 andando-notifier.workspace = true
 andando-scheduler.workspace = true
 andando-skills.workspace = true
+andando-workflows.workspace = true
 axum.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
