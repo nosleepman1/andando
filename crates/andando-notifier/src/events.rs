@@ -34,6 +34,15 @@ pub enum SystemEvent {
         status: String,
         timestamp: DateTime<Utc>,
     },
+    WorkflowStepUpdated {
+        run_id: String,
+        workflow_id: String,
+        step_id: String,
+        agent_slug: String,
+        status: String,
+        message: String,
+        timestamp: DateTime<Utc>,
+    },
 }
 
 #[derive(Clone)]
