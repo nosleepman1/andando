@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use andando_coder::{EngineeringPipeline, WorkspaceVerifier};
 use andando_content::{LinkedInPublisher, NewsToEditorialStudio};
-use andando_core::{CoreResult, SafetyPolicy, ServerMode};
+use andando_core::{AgentToolExecutorPort, CoreResult, SafetyPolicy, ServerMode};
 use andando_db::SqliteStore;
 use andando_devops::{GitHubConnector, RusshTransport, SshTransportPort, VpsSshOperator};
 use andando_growth::{CareerOpportunityMatcher, WebsiteRedesignAuditor};
@@ -18,10 +18,12 @@ use andando_notifier::{
 };
 use andando_scheduler::SchedulerEngine;
 use andando_skills::FileSystemSkillRegistry;
+use andando_workflows::WorkflowOrchestrator;
 
 use crate::auth::PairingManager;
 use crate::mcp_adapter::AppStateMcpHandler;
 use crate::pipeline_cron::DomainPipelineCronExecutor;
+use crate::tool_executor::AppStateAgentToolExecutor;
 
 /// Runtime configuration used to bootstrap an [`AppState`] instance locally or on a VPS.
 #[derive(Debug, Clone)]
@@ -160,6 +162,10 @@ pub struct AppState {
     pub mcp_server: Arc<AndandoMcpServer>,
     /// Phase 7 outbound SSRF-guarded HTTP MCP client for calling external MCP servers.
     pub mcp_client: Arc<McpHttpClient>,
+    /// Phase 8 sandboxed tool executor powering ReAct agents.
+    pub agent_tools: Arc<dyn AgentToolExecutorPort>,
+    /// Phase 8 concurrent multi-agent DAG workflow orchestrator.
+    pub workflow_orchestrator: Arc<WorkflowOrchestrator>,
     /// 24/7 Cron scheduler and Human-in-the-Loop dispatcher.
     pub scheduler: Arc<SchedulerEngine>,
     /// Broadcast channel feeding live WebSocket clients.
@@ -304,6 +310,41 @@ impl AppState {
             config.allow_loopback_targets,
         )?);
 
+        let workspace_root = std::env::var("ANDANDO_WORKSPACE_DIR")
+            .ok()
+            .map(PathBuf::from)
+            .or_else(|| config.skills_dir.parent().map(std::path::Path::to_path_buf))
+            .unwrap_or_else(|| config.data_dir.clone());
+        let agent_tools: Arc<dyn AgentToolExecutorPort> = Arc::new(AppStateAgentToolExecutor::new(
+            store.clone(),
+            memory.clone(),
+            vps_operator.clone(),
+            mcp_client.clone(),
+            workspace_root,
+        ));
+        let events_for_workflows = events.clone();
+        let workflow_orchestrator = Arc::new(
+            WorkflowOrchestrator::new(
+                router.clone(),
+                agent_tools.clone(),
+                skills.clone(),
+                store.clone(),
+                store.clone(),
+            )
+            .with_rag_provider(memory.clone())
+            .with_progress_callback(Arc::new(move |ev| {
+                events_for_workflows.publish(SystemEvent::WorkflowStepUpdated {
+                    run_id: ev.run_id,
+                    workflow_id: ev.workflow_id,
+                    step_id: ev.step_id,
+                    agent_slug: ev.agent_slug,
+                    status: ev.status,
+                    message: ev.message,
+                    timestamp: chrono::Utc::now(),
+                });
+            })),
+        );
+
         let scheduler = Arc::new(
             SchedulerEngine::new(
                 store.clone(),
@@ -343,6 +384,8 @@ impl AppState {
             allow_loopback_targets: config.allow_loopback_targets,
             mcp_server,
             mcp_client,
+            agent_tools,
+            workflow_orchestrator,
             scheduler,
             events,
             pairing,

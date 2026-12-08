@@ -18,10 +18,12 @@ pub mod phase4_routes;
 pub mod phase5_routes;
 pub mod phase6_routes;
 pub mod phase7_routes;
+pub mod phase8_routes;
 pub mod pipeline_cron;
 pub mod routes;
 pub mod state;
 pub mod telegram_bot;
+pub mod tool_executor;
 
 use axum::middleware;
 use axum::routing::{delete, get, patch, post};
@@ -78,6 +80,26 @@ pub fn build_router(state: SharedState) -> Router {
         .route(
             "/api/v1/mcp/servers/:id/call",
             post(phase7_routes::call_mcp_server_tool),
+        )
+        .route(
+            "/api/v1/workflows",
+            get(phase8_routes::list_workflow_templates),
+        )
+        .route(
+            "/api/v1/workflows/runs",
+            get(phase8_routes::list_workflow_runs),
+        )
+        .route(
+            "/api/v1/workflows/runs/:id",
+            get(phase8_routes::get_workflow_run),
+        )
+        .route(
+            "/api/v1/workflows/execute",
+            post(phase8_routes::execute_workflow),
+        )
+        .route(
+            "/api/v1/agents/react",
+            post(phase8_routes::execute_react_agent),
         )
         .route(
             "/api/v1/coder/pipeline",
