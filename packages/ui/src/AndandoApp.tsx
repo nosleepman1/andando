@@ -12,6 +12,7 @@ import { McpEcosystemView } from "./components/McpEcosystemView";
 import { MemoryKnowledgeView } from "./components/MemoryKnowledgeView";
 import { SkillsView } from "./components/SkillsView";
 import { VaultPairingView } from "./components/VaultPairingView";
+import { WorkflowsView } from "./components/WorkflowsView";
 import type {
   AgentProfile,
   ApprovalRequest,
@@ -24,11 +25,14 @@ import type {
   PairedDevice,
   SkillDefinition,
   SystemHealthSnapshot,
+  WorkflowRunRecord,
+  WorkflowSpec,
 } from "./types";
 
 type NavTab =
   | "cockpit"
   | "studio"
+  | "workflows"
   | "coder"
   | "devops"
   | "growth"
@@ -70,6 +74,8 @@ export function AndandoApp({
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
   const [memories, setMemories] = useState<readonly MemoryEntry[]>([]);
   const [mcpServers, setMcpServers] = useState<readonly McpServerConfig[]>([]);
+  const [workflows, setWorkflows] = useState<readonly WorkflowSpec[]>([]);
+  const [workflowRuns, setWorkflowRuns] = useState<readonly WorkflowRunRecord[]>([]);
   const [secrets, setSecrets] = useState<readonly MaskedSecret[]>([]);
   const [devices, setDevices] = useState<readonly PairedDevice[]>([]);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
@@ -86,19 +92,22 @@ export function AndandoApp({
 
     try {
       setSyncError(null);
-      const [h, sk, ag, cr, runs, ap, sess, mem, mcp, sec, dev] = await Promise.all([
-        api.getHealth(),
-        api.listSkills(),
-        api.listAgents(),
-        api.listCrons(),
-        api.listCronRuns(20),
-        api.listApprovals(),
-        api.listChatSessions(),
-        api.listMemories(),
-        api.listMcpServers(),
-        api.listSecrets(),
-        api.listDevices(),
-      ]);
+      const [h, sk, ag, cr, runs, ap, sess, mem, mcp, wfs, wfRuns, sec, dev] =
+        await Promise.all([
+          api.getHealth(),
+          api.listSkills(),
+          api.listAgents(),
+          api.listCrons(),
+          api.listCronRuns(20),
+          api.listApprovals(),
+          api.listChatSessions(),
+          api.listMemories(),
+          api.listMcpServers(),
+          api.listWorkflows(),
+          api.listWorkflowRuns(20),
+          api.listSecrets(),
+          api.listDevices(),
+        ]);
       setHealth(h);
       setSkills(sk);
       setAgents(ag);
@@ -108,6 +117,8 @@ export function AndandoApp({
       setSessions(sess);
       setMemories(mem);
       setMcpServers(mcp);
+      setWorkflows(wfs);
+      setWorkflowRuns(wfRuns);
       setSecrets(sec);
       setDevices(dev);
     } catch (err) {
@@ -144,6 +155,7 @@ export function AndandoApp({
             title?: string;
             job_name?: string;
             status?: string;
+            step_id?: string;
             agent_slug?: string;
             model?: string;
             approved?: boolean;
@@ -166,6 +178,11 @@ export function AndandoApp({
               `Agent ${payload.agent_slug ?? "assistant"} completed (${payload.model ?? "model"}).`
             );
             void refreshAll();
+          } else if (payload.event === "workflow_step_updated") {
+            setLiveNotice(
+              `Workflow step ${payload.step_id ?? "step"} [${payload.agent_slug ?? "agent"}]: ${payload.status ?? "updated"}.`
+            );
+            void refreshAll();
           }
         } catch {
           // ignore malformed WS frames
@@ -185,6 +202,7 @@ export function AndandoApp({
   const navItems: ReadonlyArray<{ readonly id: NavTab; readonly label: string }> = [
     { id: "cockpit", label: "Cockpit" },
     { id: "studio", label: "Agent Studio" },
+    { id: "workflows", label: "Workflows" },
     { id: "coder", label: "Polyglot Coder" },
     { id: "devops", label: "DevOps (VPS & GitHub)" },
     { id: "growth", label: "Growth & Leads" },
@@ -407,6 +425,24 @@ export function AndandoApp({
             onCallTool={(serverId, toolName, args) =>
               client.callMcpTool(serverId, toolName, args)
             }
+          />
+        )}
+
+        {tab === "workflows" && (
+          <WorkflowsView
+            workflows={workflows}
+            runs={workflowRuns}
+            agents={agents}
+            onExecuteWorkflow={async (input) => {
+              const res = await client.executeWorkflow(input);
+              await refreshAll();
+              return res;
+            }}
+            onExecuteReact={async (input) => {
+              const res = await client.executeReactAgent(input);
+              await refreshAll();
+              return res;
+            }}
           />
         )}
 

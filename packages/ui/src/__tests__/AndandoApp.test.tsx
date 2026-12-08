@@ -13,7 +13,7 @@ describe("@andando/ui shared cockpit", () => {
       if (url.endsWith("/api/v1/health")) {
         data = {
           app: "andando",
-          version: "1.3.0",
+          version: "1.4.0",
           mode: "local",
           providers: [
             {
@@ -109,6 +109,14 @@ describe("@andando/ui shared cockpit", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("External MCP Servers & Tool Runner")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Workflows" }));
+    expect(
+      screen.getByText("Multi-Agent DAG Workflow Pipelines")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Standalone ReAct Tool-Calling Runner")
     ).toBeInTheDocument();
   });
 
