@@ -4,7 +4,7 @@
 
 **Lightweight Rust Personal AI Agent OS — Walk Together with Autonomous, Safe, Multi-Model Agents**
 
-[![Release: v1.3.0](https://img.shields.io/badge/Release-v1.3.0-brightgreen.svg)](./CHANGELOG.md)
+[![Release: v1.4.0](https://img.shields.io/badge/Release-v1.4.0-brightgreen.svg)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
 [![Tauri v2](https://img.shields.io/badge/Desktop-Tauri%20v2-24C8DB.svg)](https://v2.tauri.app/)
@@ -30,6 +30,7 @@ Instead of running bloated runtimes that consume gigabytes of RAM, Andando compi
   - **Google Gemini (`2.5 Pro / Flash`)**: High-context engine (1M+ tokens) for full-repository analysis, multi-source news digests, and automatic circuit-breaker fallback.
   - **Ollama (Local)**: Zero-cost local triage, embeddings, and offline execution.
   - **CostGuard**: Real-time token and USD spend tracking with configurable daily caps.
+- **Bounded ReAct Agents & Multi-Agent DAG Workflows (`andando-workflows`)**: Parallel Kahn-layered workflow pipelines across ECC personas with `{{prev.<step_id>}}` handoffs, path-jailed workspace/memory/VPS/MCP tool loops, SQLite run audit trails, and 3-tier safety gating.
 - **Second Brain Hybrid RAG Memory (`andando-memory`)**: Persistent `0.65 * BM25 + 0.35 * cosine` semantic memory stored in SQLite (`ProfileCv`, `BrandVoice`, `ArchitectureDecision`, `ProspectLedger`, `DocumentChunk`), local Markdown folder ingestion, and automatic context injection into Agent Studio & repository workspaces.
 - **Live WebSocket Token Streaming**: Token-by-token SSE + WebSocket streaming (`AgentTokenDelta`) of both DeepSeek R1 reasoning chains and V3 code responses directly into the sticky-composer Agent Studio.
 - **ECC-Compatible Dynamic Skills & Agents (`SKILL.md` / `AGENT.md`)**: Hot-reloadable Markdown + YAML skill definitions editable directly from the UI — preloaded with Clean Architecture, Clean Code & TDD, Security Review, **Laravel**, **NestJS**, **AdonisJS**, **Spring Boot**, **Rust Axum**, Tech Content/LinkedIn, Lead Website Auditing, and VPS SSH Guardrails.
@@ -65,6 +66,7 @@ andando/
 │   ├── andando-content/              # News -> Markdown blog writer & guarded LinkedIn UGC publisher
 │   ├── andando-scheduler/            # 24/7 Cron scheduler & Human-in-the-Loop approval queue
 │   ├── andando-notifier/             # HTML SMTP email reporter & realtime broadcast event bus
+│   ├── andando-workflows/            # Multi-agent Kahn DAG orchestrator & bounded ReAct tool loop
 │   └── andando-api/                  # Axum REST + WebSocket server & QR device pairing auth
 ├── deploy/
 │   └── Caddyfile                     # Automatic HTTPS reverse-proxy template for 24/7 VPS

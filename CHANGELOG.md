@@ -4,6 +4,15 @@ All notable changes to **Andando** are documented in this file, adhering to [Sem
 
 ---
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- **Multi-Agent DAG Workflow Engine (`crates/andando-workflows`)**: Implemented Kahn topological wave layering (`topological_layers`) with cycle/unknown-dependency rejection, concurrent wave execution via `tokio::task::JoinSet`, `{{input}}` & `{{prev.<step_id>}}` template rendering, automatic RAG memory enrichment, and 3 curated pipelines (`clean-arch-feature-factory`, `growth-outreach-autopilot`, `incident-triage-and-postmortem`).
+- **Bounded ReAct Tool-Calling Loop (`ReactAgentRunner`)**: Multi-step `call_tool` -> sandboxed observation -> `final_answer` JSON execution (up to 8 steps) across DeepSeek/Gemini/Ollama, backed by `AppStateAgentToolExecutor` exposing `memory_search`, `memory_remember`, path-jailed `workspace_list_files` / `workspace_read_file` (blocking traversal and `.env`/`.pem`/`.key`/`id_rsa`/`.sqlite3`), `vps_playbook`, and `mcp_call`.
+- **SQLite Run Persistence, Live WS Events, API, CLI & UI**: Added `workflow_runs` SQLite table, `SystemEvent::WorkflowStepUpdated` WebSocket events, `/api/v1/workflows*` + `/api/v1/agents/react` REST endpoints, `andando workflows` / `andando workflow-run` / `andando react` CLI subcommands, and `WorkflowsView.tsx` in `@andando/ui`.
+
+---
+
 ## [1.3.0] - 2026-12-07
 
 ### Added
