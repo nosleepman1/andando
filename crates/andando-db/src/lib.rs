@@ -41,7 +41,8 @@ mod tests {
         ChatMessageRecord, ChatSession, ChatSessionRepositoryPort, CronJobSpec, CronRepositoryPort,
         CronRunRecord, CronRunRepositoryPort, DeviceRepositoryPort, McpServerConfig,
         McpServerRepositoryPort, ModelProviderId, PairedDevice, SecretVaultPort, TokenUsageRecord,
-        UsageRepositoryPort,
+        UsageRepositoryPort, WorkflowRunRecord, WorkflowRunRepositoryPort, WorkflowStatus,
+        WorkflowStepResult,
     };
 
     use super::*;
@@ -231,5 +232,40 @@ mod tests {
         assert_eq!(store.list_mcp_servers().expect("list mcp").len(), 1);
         assert!(store.get_mcp_server(&mcp.id).expect("get mcp").is_some());
         assert!(store.delete_mcp_server(&mcp.id).expect("delete mcp"));
+
+        // Workflow runs persistence
+        let run = WorkflowRunRecord {
+            run_id: Uuid::new_v4().to_string(),
+            workflow_id: "clean-arch-feature-factory".into(),
+            workflow_name: "Clean-Arch Feature Factory".into(),
+            status: WorkflowStatus::Completed,
+            user_input: "Add OAuth2 device flow".into(),
+            step_results: vec![WorkflowStepResult {
+                step_id: "design".into(),
+                agent_slug: "architect".into(),
+                status: WorkflowStatus::Completed,
+                output: "Ports and adapters blueprint ready.".into(),
+                provider: "deepseek".into(),
+                model: "deepseek-reasoner".into(),
+                cost_usd: 0.012,
+                tool_traces: Vec::new(),
+                approval_id: None,
+            }],
+            total_cost_usd: 0.012,
+            started_at: Utc::now(),
+            finished_at: Some(Utc::now()),
+        };
+        store.save_workflow_run(&run).expect("save workflow run");
+        assert_eq!(
+            store
+                .list_workflow_runs(10)
+                .expect("list workflow runs")
+                .len(),
+            1
+        );
+        assert!(store
+            .get_workflow_run(&run.run_id)
+            .expect("get workflow run")
+            .is_some());
     }
 }

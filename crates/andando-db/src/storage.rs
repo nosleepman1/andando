@@ -9,7 +9,8 @@ use andando_core::{
     ChatSessionSummary, CoreError, CoreResult, CronJobSpec, CronRepositoryPort, CronRunRecord,
     CronRunRepositoryPort, DeviceRepositoryPort, MaskedSecret, McpServerConfig,
     McpServerRepositoryPort, MemoryEntry, MemoryRepositoryPort, PairedDevice, SecretVaultPort,
-    TokenUsageRecord, UsageRepositoryPort, UsageSummary,
+    TokenUsageRecord, UsageRepositoryPort, UsageSummary, WorkflowRunRecord,
+    WorkflowRunRepositoryPort,
 };
 
 use crate::crypto::{mask_secret_preview, Aes256GcmCipher};
@@ -81,6 +82,14 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     name            TEXT NOT NULL,
     payload_json    TEXT NOT NULL,
     created_at      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    run_id          TEXT PRIMARY KEY NOT NULL,
+    workflow_id     TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    payload_json    TEXT NOT NULL,
+    started_at      TEXT NOT NULL
 );
 "#;
 
@@ -705,5 +714,73 @@ impl McpServerRepositoryPort for SqliteStore {
             .execute("DELETE FROM mcp_servers WHERE id = ?1", params![id])
             .map_err(|e| CoreError::StorageFailure(format!("mcp delete error: {e}")))?;
         Ok(affected > 0)
+    }
+}
+
+impl WorkflowRunRepositoryPort for SqliteStore {
+    fn list_workflow_runs(&self, limit: usize) -> CoreResult<Vec<WorkflowRunRecord>> {
+        let conn = self.lock_conn()?;
+        let capped = i64::try_from(limit.max(1)).unwrap_or(50);
+        let mut stmt = conn
+            .prepare("SELECT payload_json FROM workflow_runs ORDER BY started_at DESC LIMIT ?1")
+            .map_err(|e| {
+                CoreError::StorageFailure(format!("workflow run list prepare error: {e}"))
+            })?;
+        let rows = stmt
+            .query_map(params![capped], |row| row.get::<_, String>(0))
+            .map_err(|e| {
+                CoreError::StorageFailure(format!("workflow run list query error: {e}"))
+            })?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let raw =
+                row.map_err(|e| CoreError::StorageFailure(format!("workflow run row error: {e}")))?;
+            let rec: WorkflowRunRecord = serde_json::from_str(&raw)
+                .map_err(|e| CoreError::StorageFailure(format!("workflow run parse error: {e}")))?;
+            out.push(rec);
+        }
+        Ok(out)
+    }
+
+    fn get_workflow_run(&self, run_id: &str) -> CoreResult<Option<WorkflowRunRecord>> {
+        let conn = self.lock_conn()?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT payload_json FROM workflow_runs WHERE run_id = ?1",
+                params![run_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| CoreError::StorageFailure(format!("workflow run get error: {e}")))?;
+
+        raw.map(|json| {
+            serde_json::from_str(&json)
+                .map_err(|e| CoreError::StorageFailure(format!("workflow run parse error: {e}")))
+        })
+        .transpose()
+    }
+
+    fn save_workflow_run(&self, record: &WorkflowRunRecord) -> CoreResult<()> {
+        let payload = serde_json::to_string(record)
+            .map_err(|e| CoreError::StorageFailure(format!("workflow run serialize error: {e}")))?;
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "INSERT INTO workflow_runs (run_id, workflow_id, status, payload_json, started_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(run_id) DO UPDATE SET
+                workflow_id = excluded.workflow_id,
+                status = excluded.status,
+                payload_json = excluded.payload_json",
+            params![
+                record.run_id,
+                record.workflow_id,
+                record.status.as_str(),
+                payload,
+                record.started_at.to_rfc3339()
+            ],
+        )
+        .map_err(|e| CoreError::StorageFailure(format!("workflow run save error: {e}")))?;
+        Ok(())
     }
 }
