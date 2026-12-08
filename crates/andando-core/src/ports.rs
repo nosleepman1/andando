@@ -10,6 +10,7 @@ use crate::models::{
     AgentProfile, ApprovalRequest, ChatSession, ChatSessionSummary, CompletionRequest,
     CompletionResponse, CronJobSpec, CronRunRecord, MaskedSecret, McpServerConfig, MemoryEntry,
     PairedDevice, ProviderHealth, SkillDefinition, TokenUsageRecord, UsageSummary,
+    WorkflowRunRecord,
 };
 
 /// Outbound port implemented by every LLM backend (`DeepSeek`, `Gemini`, `Ollama`, or test mocks).
@@ -161,4 +162,23 @@ pub trait McpServerRepositoryPort: Send + Sync {
     fn save_mcp_server(&self, server: &McpServerConfig) -> CoreResult<()>;
     /// Deletes an MCP server entry by unique ID.
     fn delete_mcp_server(&self, id: &str) -> CoreResult<bool>;
+}
+
+/// Persistence port for multi-agent [`WorkflowRunRecord`] executions.
+pub trait WorkflowRunRepositoryPort: Send + Sync {
+    /// Lists recent workflow runs ordered newest-first, capped by `limit`.
+    fn list_workflow_runs(&self, limit: usize) -> CoreResult<Vec<WorkflowRunRecord>>;
+    /// Loads a single [`WorkflowRunRecord`] by unique `run_id`.
+    fn get_workflow_run(&self, run_id: &str) -> CoreResult<Option<WorkflowRunRecord>>;
+    /// Inserts or updates a [`WorkflowRunRecord`] snapshot.
+    fn save_workflow_run(&self, record: &WorkflowRunRecord) -> CoreResult<()>;
+}
+
+/// Outbound execution port for sandboxed ReAct agent tool invocations.
+#[async_trait]
+pub trait AgentToolExecutorPort: Send + Sync {
+    /// Executes a named tool with raw JSON arguments and returns a textual observation.
+    async fn execute_tool(&self, tool_name: &str, arguments_json: &str) -> CoreResult<String>;
+    /// Lists the canonical tool names exposed to ReAct agents.
+    fn available_tools(&self) -> Vec<&'static str>;
 }

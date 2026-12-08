@@ -556,3 +556,146 @@ impl McpServerConfig {
         }
     }
 }
+
+/// Execution lifecycle status of a multi-agent workflow run or individual DAG step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkflowStatus {
+    /// Queued and waiting for upstream dependencies.
+    Pending,
+    /// Actively executing across a DAG wave or ReAct loop.
+    Running,
+    /// Halted pending human confirmation in the 3-tier safety approval queue.
+    PausedApproval,
+    /// Finished successfully with outputs persisted.
+    Completed,
+    /// Aborted due to validation, guardrail, or downstream execution failure.
+    Failed,
+}
+
+impl WorkflowStatus {
+    /// Returns the canonical snake-case string representation.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Running => "running",
+            Self::PausedApproval => "paused_approval",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// Declarative definition of a single DAG step inside a [`WorkflowSpec`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkflowStepSpec {
+    /// Unique identifier within the workflow DAG (referenced by `depends_on` and `{{prev.<step_id>}}`).
+    pub step_id: String,
+    /// Human-readable title displayed in the UI and progress stream.
+    pub title: String,
+    /// Agent profile slug responsible for executing this step.
+    pub agent_slug: String,
+    /// Prompt template supporting `{{input}}` and `{{prev.<step_id>}}` placeholders.
+    pub prompt_template: String,
+    /// Step identifiers that must complete before this step is scheduled.
+    pub depends_on: Vec<String>,
+    /// Safety classification governing whether the step runs autonomously or queues for approval.
+    pub action_kind: ActionKind,
+    /// Maximum ReAct reasoning-and-tool iterations allowed for this step (clamped `1..=8`).
+    pub max_react_steps: u8,
+}
+
+/// Immutable specification of a multi-agent DAG workflow template or custom pipeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkflowSpec {
+    /// Stable workflow template or definition identifier.
+    pub id: String,
+    /// Display name of the workflow.
+    pub name: String,
+    /// Concise summary of what the workflow produces.
+    pub description: String,
+    /// Ordered or dependency-linked DAG nodes.
+    pub steps: Vec<WorkflowStepSpec>,
+}
+
+/// Trace record of a single ReAct tool invocation and its sandboxed observation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolCallTrace {
+    /// Zero- or one-based ReAct iteration index in which the tool was invoked.
+    pub step_index: u8,
+    /// Canonical tool identifier invoked by the agent.
+    pub tool_name: String,
+    /// Raw JSON string passed as tool arguments.
+    pub arguments_json: String,
+    /// Observation returned by the tool executor (truncated safely when large).
+    pub observation: String,
+    /// Wall-clock tool execution time in milliseconds.
+    pub duration_ms: u64,
+}
+
+/// Persisted outcome of a single DAG step within a [`WorkflowRunRecord`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkflowStepResult {
+    /// Step identifier matching [`WorkflowStepSpec::step_id`].
+    pub step_id: String,
+    /// Agent slug that executed or queued the step.
+    pub agent_slug: String,
+    /// Final or current status of this step.
+    pub status: WorkflowStatus,
+    /// Final textual answer or failure/pause reason produced by this step.
+    pub output: String,
+    /// Provider identifier that served the final completion (e.g. `"deepseek"`).
+    pub provider: String,
+    /// Concrete model name used for the step.
+    pub model: String,
+    /// Total metered USD cost across all ReAct turns in this step.
+    pub cost_usd: f64,
+    /// Recorded ReAct tool calls and observations.
+    pub tool_traces: Vec<ToolCallTrace>,
+    /// Pending approval request ID if the step paused for human review.
+    pub approval_id: Option<String>,
+}
+
+/// Persisted execution record for a multi-agent workflow run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkflowRunRecord {
+    /// Unique workflow run identifier (UUID string).
+    pub run_id: String,
+    /// Identifier of the executed [`WorkflowSpec`].
+    pub workflow_id: String,
+    /// Human-readable workflow name at execution time.
+    pub workflow_name: String,
+    /// Overall lifecycle status of the workflow run.
+    pub status: WorkflowStatus,
+    /// Original user prompt or goal passed into the workflow.
+    pub user_input: String,
+    /// Per-step execution outcomes recorded so far.
+    pub step_results: Vec<WorkflowStepResult>,
+    /// Cumulative USD cost across all completed steps.
+    pub total_cost_usd: f64,
+    /// UTC timestamp when the run began.
+    pub started_at: DateTime<Utc>,
+    /// UTC timestamp when the run finished, failed, or paused.
+    pub finished_at: Option<DateTime<Utc>>,
+}
+
+impl WorkflowRunRecord {
+    /// Returns a new immutable [`WorkflowRunRecord`] with updated status, step results, total cost, and optional finish timestamp.
+    #[must_use]
+    pub fn with_progress(
+        &self,
+        status: WorkflowStatus,
+        step_results: Vec<WorkflowStepResult>,
+        total_cost_usd: f64,
+        finished_at: Option<DateTime<Utc>>,
+    ) -> Self {
+        Self {
+            status,
+            step_results,
+            total_cost_usd,
+            finished_at,
+            ..self.clone()
+        }
+    }
+}
