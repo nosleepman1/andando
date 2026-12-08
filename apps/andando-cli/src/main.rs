@@ -106,6 +106,21 @@ enum Commands {
     McpServers,
     /// Discover available tools on a registered external MCP server.
     McpTools { server_id: String },
+    /// List curated multi-agent DAG workflow templates.
+    Workflows {
+        /// Fetch recent workflow execution history instead of templates.
+        #[arg(long)]
+        runs: bool,
+    },
+    /// Execute a multi-agent DAG workflow template or custom spec.
+    WorkflowRun { workflow_id: String, input: String },
+    /// Run a standalone bounded ReAct tool-calling loop with a chosen ECC agent.
+    React {
+        agent_slug: String,
+        prompt: String,
+        #[arg(short, long, default_value_t = 4)]
+        max_steps: u8,
+    },
 }
 
 #[tokio::main]
@@ -466,6 +481,50 @@ async fn main() -> Result<()> {
                 &format!("{base}/api/v1/mcp/servers/{server_id}/tools"),
                 &cli.token,
                 None,
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::Workflows { runs } => {
+            let path = if runs {
+                "/api/v1/workflows/runs"
+            } else {
+                "/api/v1/workflows"
+            };
+            let data = call_api(&client, "GET", &format!("{base}{path}"), &cli.token, None).await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::WorkflowRun { workflow_id, input } => {
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/workflows/execute"),
+                &cli.token,
+                Some(json!({
+                    "workflow_id": workflow_id,
+                    "user_input": input,
+                    "routing_mode": "auto"
+                })),
+            )
+            .await?;
+            println!("{}", serde_json::to_string_pretty(&data)?);
+        }
+        Commands::React {
+            agent_slug,
+            prompt,
+            max_steps,
+        } => {
+            let data = call_api(
+                &client,
+                "POST",
+                &format!("{base}/api/v1/agents/react"),
+                &cli.token,
+                Some(json!({
+                    "agent_slug": agent_slug,
+                    "prompt": prompt,
+                    "max_steps": max_steps,
+                    "routing_mode": "auto"
+                })),
             )
             .await?;
             println!("{}", serde_json::to_string_pretty(&data)?);
