@@ -413,3 +413,67 @@ export interface McpToolCallResult {
   readonly content: readonly McpContentBlock[];
   readonly isError: boolean;
 }
+
+export type WorkflowStatus =
+  | "pending"
+  | "running"
+  | "paused_approval"
+  | "completed"
+  | "failed";
+
+export interface WorkflowStepSpec {
+  readonly step_id: string;
+  readonly title: string;
+  readonly agent_slug: string;
+  readonly prompt_template: string;
+  readonly depends_on: readonly string[];
+  readonly action_kind: ActionKind;
+  readonly max_react_steps: number;
+}
+
+export interface WorkflowSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly steps: readonly WorkflowStepSpec[];
+}
+
+export interface ToolCallTrace {
+  readonly step_index: number;
+  readonly tool_name: string;
+  readonly arguments_json: string;
+  readonly observation: string;
+  readonly duration_ms: number;
+}
+
+export interface WorkflowStepResult {
+  readonly step_id: string;
+  readonly agent_slug: string;
+  readonly status: WorkflowStatus;
+  readonly output: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly cost_usd: number;
+  readonly tool_traces: readonly ToolCallTrace[];
+  readonly approval_id: string | null;
+}
+
+export interface WorkflowRunRecord {
+  readonly run_id: string;
+  readonly workflow_id: string;
+  readonly workflow_name: string;
+  readonly status: WorkflowStatus;
+  readonly user_input: string;
+  readonly step_results: readonly WorkflowStepResult[];
+  readonly total_cost_usd: number;
+  readonly started_at: string;
+  readonly finished_at: string | null;
+}
+
+export interface ReactExecutionResult {
+  readonly answer: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly total_cost_usd: number;
+  readonly tool_traces: readonly ToolCallTrace[];
+}

@@ -26,6 +26,7 @@ import type {
   PairingExchangeResponse,
   PairingInitResponse,
   PublishLinkedInOutcome,
+  ReactExecutionResult,
   SkillDefinition,
   SystemHealthSnapshot,
   UsageSummary,
@@ -33,6 +34,8 @@ import type {
   VpsCommandOutcome,
   VpsPlaybook,
   WebsiteRedesignReport,
+  WorkflowRunRecord,
+  WorkflowSpec,
 } from "./types";
 
 export interface EndpointConfig {
@@ -449,6 +452,40 @@ export class AndandoApiClient {
         }),
       }
     );
+  }
+
+  public listWorkflows(): Promise<readonly WorkflowSpec[]> {
+    return this.request<readonly WorkflowSpec[]>("/api/v1/workflows");
+  }
+
+  public listWorkflowRuns(limit = 25): Promise<readonly WorkflowRunRecord[]> {
+    return this.request<readonly WorkflowRunRecord[]>(
+      `/api/v1/workflows/runs?limit=${limit}`
+    );
+  }
+
+  public executeWorkflow(input: {
+    readonly workflow_id?: string;
+    readonly custom_spec?: WorkflowSpec;
+    readonly user_input: string;
+    readonly routing_mode?: string;
+  }): Promise<WorkflowRunRecord> {
+    return this.request<WorkflowRunRecord>("/api/v1/workflows/execute", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  public executeReactAgent(input: {
+    readonly agent_slug: string;
+    readonly prompt: string;
+    readonly max_steps?: number;
+    readonly routing_mode?: string;
+  }): Promise<ReactExecutionResult> {
+    return this.request<ReactExecutionResult>("/api/v1/agents/react", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 
   public wsUrl(): string {
